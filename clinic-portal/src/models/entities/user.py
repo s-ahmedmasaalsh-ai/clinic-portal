@@ -130,7 +130,7 @@ class Specialty(db.Model):
         default=True,
     )
 
-    doctors = db.relationship(
+    doctors = db.relationship( # 1:...many
         "Doctor",
         back_populates="specialty",
     )
@@ -148,7 +148,7 @@ class Doctor(db.Model):
     user_id = db.Column(
         db.Integer,
         db.ForeignKey("users.id"),
-        primary_key=True,
+        primary_key=True, # رقم لدكتور ف ليوزر نفس رقم حسابه ف الجدول
     )
 
     specialty_id = db.Column(
@@ -164,7 +164,7 @@ class Doctor(db.Model):
     consultation_minutes = db.Column(
         db.Integer,
         nullable=False,
-        default=30,
+        default=30, # قيمة افتراضية مدة الكشف يكون 30 دقيقة
     )
 
     user = db.relationship(
@@ -178,7 +178,7 @@ class Doctor(db.Model):
     )
 
 
-class AuditLog(db.Model):
+class AuditLog(db.Model):    # نفس فكرة الكاميرا حرفياا بيسجل كل حاجة مهمة بتحصل
     """
     سجل عمليات الأمان.
 
