@@ -1,0 +1,32 @@
+# إصدار Python المطلوب في التصميم: Python 3.11
+
+Flask>=3.0,<4.0
+
+# ORM وإدارة الاتصال بالداتابيز
+Flask-SQLAlchemy>=3.1,<4.0
+SQLAlchemy>=2.0,<3.0
+
+# واجهة Flask لتشغيل Alembic migrations
+Flask-Migrate>=4.0,<5.0
+Alembic>=1.13,<2.0
+
+# إدارة تسجيل الدخول والجلسات
+Flask-Login>=0.6,<1.0
+
+# الفورمز وحماية CSRF
+Flask-WTF>=1.2,<2.0
+WTForms>=3.1,<4.0
+email-validator>=2.0,<3.0
+
+# تشفير كلمات المرور باستخدام bcrypt
+bcrypt>=4.0,<5.0
+
+# تحميل ملف .env محلياً
+python-dotenv>=1.0,<2.0
+
+# MySQL driver
+PyMySQL>=1.1,<2.0
+
+# الاختبارات والتغطية
+pytest>=8.0,<9.0
+pytest-cov>=5.0,<7.0
