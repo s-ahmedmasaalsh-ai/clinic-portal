@@ -1,71 +1,55 @@
-# Phase 4 Feature Traceability Report — Person 3 (Scheduling)
+# Phase 4 Traceability — Person 3 (Scheduling)
 
-**Author branch:** `movdy/scheduling-fr4-fr7`
-**SRS source:** `docs/phases/Phase-2 SRS.pdf` (FR4–FR7, FR10 admin consumption; NFR1, NFR3, NFR4, NFR5)
-**SDD source:** `docs/phases/phase 3.pdf` (Figures 4.3, 4.4, 4.8, 4.14; WF-2, WF-3; Data Dictionary 4.4.3)
+**Branch:** `movdy/scheduling-fr4-fr7`
+**My part:** FR4, FR5, FR6, FR7, and showing FR10 follow-up requests to the Admin.
 
 ---
 
-## 1. Phase 4 Status Summary
+## 1. What is finished in Phase 4 vs Phase 5
 
-| Requirement | Phase 4 Status | Evidence |
+| Requirement | Status now | Notes |
 |---|---|---|
-| **FR4** Browse specialties & doctors | **Completed** | Directory filtered by active specialty & active accounts; empty state |
-| **FR5** Submit appointment request | **Completed** | `Requested` without time; duplicate open request rejected (409 + `#id`); Admin & doctor notified |
-| **FR6** Admin schedules without doctor approval & conflict prevention | **Completed** | Working-hours check + transactional doctor lock + half-open overlap check; atomic notifications |
-| **FR7** Doctor & patient view scheduled appointments | **Completed** | Role-scoped pending/upcoming/past views sorted by date + read-only doctor day calendar |
-| **FR10** (Admin side) Display doctor follow-up requests | **Completed (read-only display)** | Open follow-ups listed on `/admin/schedule`; safe before/after Person 4 merge |
-| **FR8** Admin cancel / reschedule confirmed appointment | **Deferred to Phase 5** | Entity state machine (`cancel()`, `Rescheduled`) ready; routes/UI & notifications for FR8 scheduled for final phase |
-| Request file attachments (`uploads/`) | **Deferred to Phase 5** | `uploads/` retained in `.gitignore`; no attachment table in the 15-table SDD schema |
+| **FR4** Choose specialty and view its doctors | Done | Only active specialties and active doctor accounts show up. Empty specialties show "No doctors available". |
+| **FR5** Submit an appointment request | Done | Patient picks a doctor and optional reason. Saved as `Requested` with no time. Duplicate open request is blocked. Admin and doctor get a notification. |
+| **FR6** Admin sets date/time and conflicts are prevented | Done | Admin confirms directly without doctor approval. System checks working hours and overlapping appointments before saving. Patient and doctor get notified. |
+| **FR7** Doctors and patients view their appointments | Done | Each user sees only their own appointments split into pending, upcoming, and past, sorted by date. Doctor also has a read-only day calendar. |
+| **FR10** (Admin view) See doctor follow-up requests | Done (read-only) | Open follow-up requests appear under the admin calendar. Shows an empty state until Person 4's clinical module is merged. |
+| **FR8** Admin cancel / reschedule | Phase 5 | `cancel()` and the `Rescheduled` status are ready in the model, but the routes and screens are left for the final phase. |
+| Request attachments | Phase 5 | Not implemented in this phase. |
 
 ---
 
-## 2. Detailed Traceability Matrix
+## 2. How each FR maps to the code and tests
 
-| FR / NFR | SRS Use Case & SDD Artefact | Model (Entities + Repositories + Services) | Controller | View | Tests |
-|---|---|---|---|---|---|
-| **FR4** | UC4; SDD Fig 4.3; WF-2 | `Specialty`/`Doctor` (P2); `WorkingHours`; `Doctor.available_slots()`; `AppointmentRepository.list_active_specialties`, `get_active_specialty`, `list_doctors`; `SchedulingService.get_specialties`, `get_doctors`, `get_directory` | `appointment.book` (`GET /appointments/book`) | `patient/doctor_list.html` | `test_get_specialties_returns_only_active_ordered`, `test_get_doctors_filters_and_excludes_inactive_accounts_and_specialties`, `test_get_doctors_empty_specialty_and_missing_specialty`, `test_get_directory_computes_next_available_day`, `test_book_page_lists_doctors_filters_specialty_and_empty_state` |
-| **FR5** | UC5 (+E1 duplicate); SDD Fig 4.3; WF-2 | `Appointment`, `Notification`, `AppointmentStatus.REQUESTED`; `AppointmentRepository.find_open_request`, `lock_patient`, `add_notification`, `list_active_admin_ids`; `SchedulingService.create_request`; `DuplicateRequest(existing_id)` | `appointment.request_appointment` (`POST /appointments/request`) + `AppointmentRequestForm` | `patient/doctor_list.html` (inline 409/422 next to card) | `test_create_request_*` (7 tests), `test_concurrent_duplicate_request_only_one_created`, `test_request_appointment_success_duplicate_validation_and_no_spoofing` |
-| **FR6** | UC6 (+E1 conflict); SDD Fig 4.4; G1; WF-3 | `WorkingHours.contains_slot`, `Appointment.overlaps`/`overlaps_interval`/`confirm`; index `ix_appointments_doctor_scheduled`; `AppointmentRepository.lock_doctor`, `lock_appointment`, `get_working_hours`, `list_doctor_window`, `list_pending_requests`, `list_doctor_day`; `SchedulingService.schedule`, `available_slots`, `get_doctor_day_view`; `SlotConflict`, `IllegalTransition` | `appointment.admin_schedule` (`GET /admin/schedule`), `appointment.schedule` (`POST /appointments/schedule`), `appointment.available_slots_api` (`GET /appointments/api/slots`) + `ScheduleAppointmentForm` | `admin/calendar.html`, `main.js` (slot picker only) | `test_schedule_*` (9 tests), `test_available_slots_and_day_view_skip_booked_and_past`, `test_concurrent_schedule_same_slot_only_one_wins`, `test_admin_schedule_page_*`, `test_schedule_route_*`, `test_slots_api_permissions_and_payload` |
-| **FR7** | UC7 (+A1 empty); SRS 3.5 | `AppointmentRepository.list_for_patient`, `list_for_doctor`; `SchedulingService.partition_appointments`, `get_patient_appointments`, `get_doctor_appointments` | `appointment.patient_appointments` (`GET /patient/appointments`), `appointment.doctor_appointments` (`GET /doctor/appointments`) | `patient/appointments.html`, `doctor/appointments.html` | `test_patient_and_doctor_appointments_partition_sort_and_isolate`, `test_patient_and_doctor_views_empty_populated_and_isolated`, `test_doctor_view_shows_consultation_link_only_when_clinical_registered` |
-| **FR10** (Admin read-only) | UC10 postcondition ("Admin sees a follow-up request"); SDD Fig 4.5 | `AppointmentRepository.list_open_follow_ups` (dynamic `follow_up_requests` mapper discovery); `SchedulingService.get_open_follow_ups` | `_follow_up_rows` adapter in `admin_schedule` | `admin/calendar.html` follow-up table | `test_open_follow_ups_empty_when_clinical_model_not_merged`, `test_open_follow_ups_filters_closed_and_maps_display_rows` |
-| **NFR1** Security / RBAC & privacy | SRS NFR1; SDD G3 | Service-level actor checks (`_require_patient`, `_require_admin`, `_require_doctor`) | `@require_role(...)` + `@login_required` on every route; owner-scoped notification read; `current_user.id` only | `errors/403.html`, `errors/404.html` | `test_anonymous_*`, `test_role_matrix_denies_cross_role_pages` (9 cases), `test_access_guard_contract_with_appointment_rows`, `test_csrf_enforced_on_scheduling_posts_when_enabled` |
-| **NFR4** Reliability / no double booking | SRS NFR4; SDD G1 | Single scheduling transaction; doctor row `FOR UPDATE` + in-process per-doctor mutex (SQLite dev); rollback on any domain/DB error; half-open `[start, end)` overlap rule | Returns **409** on conflict with zero partial writes | Inline error in `admin/calendar.html` | `test_schedule_rejects_overlapping_slots_and_rolls_back`, both multithreaded race tests, `test_database_errors_translate_to_conflict_and_rollback` |
-| **NFR5** Maintainability / MVC / ≥70% coverage | SRS NFR5; SDD 4.1 | Clear MVC separation; controller actions ≤ ~25 lines; business rules only in entities/services; SQL only in repository | Thin HTTP translation layer | Display-only Jinja macros & loops | `pytest --cov=src`: **66 passed, 93% total coverage** (scheduling modules 96–100%) |
-| **NFR3** Performance (<3s @ 100 users) | SRS NFR3 | Indexed lookup `ix_appointments_doctor_scheduled (doctor_id, scheduled_at)`; eager loading (`joinedload`/`selectinload`) avoids N+1 in directory & queues | Async JSON slot endpoint | — | Query/index design implemented; **formal 100-user load test deferred to Phase 5** (not claimed as verified). |
+| FR | Model / Repository / Service | Route (Controller + Form) | Template | Main tests |
+|---|---|---|---|---|
+| **FR4** | `AppointmentRepository.list_active_specialties`, `list_doctors`, `Doctor.available_slots` → `SchedulingService.get_doctors`, `get_directory` | `GET /appointments/book` (`appointment.book`) | `patient/doctor_list.html` | `test_get_specialties_*`, `test_get_doctors_*`, `test_get_directory_*`, `test_book_page_*` |
+| **FR5** | `Appointment`, `Notification`, `AppointmentRepository.find_open_request`, `lock_patient` → `SchedulingService.create_request` | `POST /appointments/request` (`AppointmentRequestForm`) | `patient/doctor_list.html` (shows 409/422 inside the doctor card) | `test_create_request_*`, `test_concurrent_duplicate_request_only_one_created`, `test_request_appointment_*` |
+| **FR6** | `WorkingHours.contains_slot`, `Appointment.overlaps_interval`, `confirm`, `AppointmentRepository.lock_doctor`, `find_overlapping_candidates` → `SchedulingService.schedule`, `available_slots`, `get_doctor_day_view` | `GET /admin/schedule`, `POST /appointments/schedule` (`ScheduleAppointmentForm`), `GET /appointments/api/slots` | `admin/calendar.html` + `main.js` for clicking a slot | `test_schedule_*`, `test_available_slots_*`, `test_concurrent_schedule_same_slot_only_one_wins`, `test_schedule_route_*`, `test_slots_api_*` |
+| **FR7** | `AppointmentRepository.list_for_patient`, `list_for_doctor` → `SchedulingService.partition_appointments`, `get_patient_appointments`, `get_doctor_appointments` | `GET /patient/appointments`, `GET /doctor/appointments` | `patient/appointments.html`, `doctor/appointments.html` | `test_patient_and_doctor_appointments_*`, `test_patient_and_doctor_views_*`, `test_doctor_view_shows_consultation_link_*` |
+| **FR10** (Admin) | `AppointmentRepository.list_open_follow_ups` → `SchedulingService.get_open_follow_ups` | Part of `GET /admin/schedule` | Follow-up table in `admin/calendar.html` | `test_open_follow_ups_*` |
 
 ---
 
-## 3. MVC Directory Reflection (Person 3 Artefacts)
+## 3. Non-functional requirements related to my part
 
-```text
-src/
-├── models/
-│   ├── entities/appointment.py               # WorkingHours, Appointment (+state machine), Notification
-│   └── repositories/appointment_repository.py
-├── services/scheduling_service.py            # Cross-entity rules & transaction boundaries
-├── controllers/appointment_controller.py     # appointment_bp: HTTP → service → view
-├── forms/appointment_forms.py                # WTForms + CSRF
-├── templates/
-│   ├── patient/{doctor_list,appointments}.html
-│   ├── admin/calendar.html
-│   ├── doctor/appointments.html
-│   ├── notifications/list.html
-│   ├── dashboard.html
-│   ├── components/{badge,form}.html
-│   └── errors/{403,404,500}.html
-└── static/{css/style.css, js/main.js}
-migrations/versions/c8b1b9eeea4e_add_scheduling_tables_working_hours_.py
-tests/
-├── fixtures/scheduling.py
-├── test_services/test_scheduling_service.py
-└── test_controllers/test_appointment_routes.py
-```
+- **NFR1 (Security / roles):** Every route uses `@login_required` or `@require_role(...)`. Every POST form has a CSRF token. User IDs always come from `current_user.id`, never from form input. Notifications can only be marked read by their owner. Tested by `test_role_matrix_denies_cross_role_pages`, `test_anonymous_*`, and `test_csrf_enforced_on_scheduling_posts_when_enabled`.
+- **NFR4 (No overlapping appointments):** Checking conflicts and confirming happen in one database transaction. On MySQL we lock the doctor row with `FOR UPDATE` first, because locking existing appointments alone does not stop two admins from booking an empty slot at the same time. On SQLite (which ignores `FOR UPDATE`) we do a no-op update on that row to take the write lock first. If anything fails we roll back. Tested with two threads booking the same slot: only one succeeds.
+- **NFR5 (MVC + 70% coverage):**
+  - *Entities* hold single-object rules (`overlaps_interval`, status changes).
+  - *Repository* holds all SQLAlchemy queries.
+  - *Service* holds rules across tables and does `commit`/`rollback`.
+  - *Controller* checks the form, calls the service, and returns a page or redirect (`SlotConflict` → 409, `ValidationError` → 422).
+  - *Templates* only display the data passed to them.
+  - Result: `pytest --cov=src` gives **67 passed, 94% total coverage** (scheduling files are 98–99%).
+- **NFR3 (Under 3 seconds with 100 users):** Added the `(doctor_id, scheduled_at)` index from the SDD and eager loading so lists don't run extra queries per row. We have **not** run a 100-user load test yet, so that check is left for Phase 5.
 
 ---
 
-## 4. Hand-off Items Scheduled for Final Phase (Phase 5)
+## 4. How to explain my part in the demo
 
-1. **FR8 (Cancel / Reschedule):** add Admin cancel/reschedule routes reusing `Appointment.cancel()`, `ALLOWED_TRANSITIONS` (`Confirmed → Rescheduled → Confirmed`), and `SchedulingService`'s locked overlap check; mark consumed `FollowUpRequest.status = "Scheduled"`.
-2. **Attachments:** if implemented, add a dedicated migration/table (not among the 15 SDD tables) and permission-checked download route; document in `design_changes.md`.
-3. **MySQL deployment & NFR3 load test:** run against MySQL 8 (where `SELECT ... FOR UPDATE` on `doctors` enforces cross-process serialization) and execute a 100-concurrent-user load test before claiming NFR3 compliance.
+1. Patient logs in, opens **Book a visit**, filters by Cardiology, and sends a request to Dr. Ahmed → row saved as `Requested`.
+2. If the patient sends the same request again, the service raises `DuplicateRequest` and the page shows **409** with the existing request number.
+3. Admin opens **Schedule queue**, picks the request, and clicks a free slot on the calendar. `schedule()` locks the doctor row, checks working hours, checks overlaps, sets `Confirmed`, and writes both notifications in one commit.
+4. Trying the same time for another patient raises `SlotConflict` (**409**) and nothing is saved.
+5. Doctor and patient open their appointment pages and see the confirmed visit.

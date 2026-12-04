@@ -1,67 +1,56 @@
-# Test Evidence — Scheduling Module (Person 3)
+# Test Evidence — Person 3 (Scheduling)
 
-## 1. Automated test command
+## Command
 
-From `clinic-portal/`:
+Run from `clinic-portal/`:
 
 ```bash
 PYTHONPATH=. pytest -q --cov=src --cov-report=term-missing
 ```
 
-## 2. Result (branch `movdy/scheduling-fr4-fr7`)
+## Result
 
 ```text
-66 passed in 8.27s
+67 passed in 7.71s
+TOTAL coverage: 94%   (was 76% on main before my branch; NFR5 minimum is 70%)
 ```
 
-- Baseline on `main` before this branch: **7 passed, 76% total coverage**.
-- After this branch: **66 passed, 93% total coverage** (NFR5 target: ≥ 70%).
+| File | Coverage |
+|---|---|
+| `src/exceptions.py` | 100% |
+| `src/forms/appointment_forms.py` | 100% |
+| `src/services/access_guard.py` | 100% |
+| `src/models/entities/appointment.py` | 99% |
+| `src/models/repositories/appointment_repository.py` | 99% |
+| `src/services/scheduling_service.py` | 99% |
+| `src/controllers/appointment_controller.py` | 98% |
 
-### Coverage of scheduling & shared modules
+(The few uncovered lines are the MySQL-only branch of `_lock_row` and rare error handlers.)
 
-| Module | Statements | Missed | Coverage |
-|---|---:|---:|---:|
-| `src/exceptions.py` | 12 | 0 | **100%** |
-| `src/forms/appointment_forms.py` | 14 | 0 | **100%** |
-| `src/services/access_guard.py` (Person 2, exercised with real `Appointment`) | 35 | 0 | **100%** |
-| `src/controllers/appointment_controller.py` | 158 | 5 | **97%** |
-| `src/models/entities/appointment.py` | 95 | 3 | **97%** |
-| `src/services/scheduling_service.py` | 235 | 7 | **97%** |
-| `src/models/repositories/appointment_repository.py` | 102 | 4 | **96%** |
-| **TOTAL (`src/`)** | **982** | **70** | **93%** |
+## What the tests check
 
-## 3. Key verified scenarios
+- **FR4:** inactive specialties/doctors hidden, filter by specialty, empty specialty message, unknown specialty → 404, next available day.
+- **FR5:** saves `Requested`, notifies admin + doctor, duplicate request → 409 with `#id` and rollback, ignores any `patient_id` sent in the form, reason max 500 chars.
+- **FR6:** confirms inside working hours, notifies patient + doctor, rejects overlaps (same start, partial overlap earlier/later) → 409 with rollback, allows back-to-back slots, allows reusing a cancelled slot, rejects outside hours / day off / past dates → 422, rejects scheduling twice → 409.
+- **Concurrency:** two threads scheduling the same slot → one succeeds and one gets `SlotConflict`. Two threads requesting the same doctor for the same patient → one row created.
+- **FR7:** pending/upcoming/past sorting, patients and doctors only see their own rows, consultation button only shows once `clinical.consultation` exists.
+- **FR10:** empty before clinical merge; shows `Pending`/`Open` and hides `Scheduled`/`Cancelled`.
+- **Security:** anonymous users redirected to login, wrong role → 403 + audit log, reading another user's notification → 404, POST without CSRF token when CSRF is on → 400.
+- **Migrations & seed:** `upgrade` → `downgrade base` → `upgrade head` → `flask db check` passes. Running `deployment.seed` twice still leaves 21 working-hours rows (3 doctors × 7 days).
 
-- **FR4:** active specialties sorted; inactive specialties and inactive doctor accounts hidden; empty specialty shows `"No doctors available"`; unknown specialty → 404; next available day computed.
-- **FR5:** request saved as `Requested` (`scheduled_at = NULL`); Admin + doctor notified atomically; duplicate open request → **409** with existing `#id` and full rollback; spoofed `patient_id` ignored (session identity used).
-- **FR6:**
-  - Confirmed directly by Admin without doctor approval; patient + doctor notified in same transaction.
-  - Overlaps (same start, partial earlier/later, contained, enclosing) → **409 SlotConflict** with rollback.
-  - Adjacent `10:00–10:30` and `10:30–11:00` accepted; cancelled slot reusable.
-  - Before shift start, crossing shift end, and non-working weekday → **422 ValidationError**.
-  - Past datetime → **422**; re-scheduling non-`Requested` → **409 IllegalTransition**.
-  - **Multithreaded race test:** 2 threads scheduling the same slot → exactly 1 `Confirmed`, 1 `SlotConflict`.
-  - **Multithreaded duplicate test:** 2 threads requesting same `(patient, doctor)` → exactly 1 row created.
-- **FR7:** pending/upcoming/past sorted; patient A and doctor A never see unrelated records; consultation link only rendered when `clinical.consultation` endpoint is registered.
-- **FR10 (Admin display):** empty before clinical merge; `Pending`/`Open` shown, `Scheduled`/`Cancelled` hidden after merge.
-- **Security (NFR1):** 9-case role matrix → 403 + audit; anonymous → 302 login; cross-user notification read → 404; tokenless POST with `WTF_CSRF_ENABLED=True` → **400**.
-- **Migrations:** `flask db upgrade` → `downgrade base` → `upgrade head` → `flask db check` ("No new upgrade operations detected").
-- **Seed idempotency:** running `python -m deployment.seed` twice yields 3 doctors × 7 days = 21 `working_hours` rows (no duplicates).
-
-## 4. Manual TA demo walkthrough (5 minutes)
+## Quick demo for the TA
 
 ```bash
-cp deployment/.env.example .env   # set SECRET_KEY
+cp deployment/.env.example .env   # put any SECRET_KEY
 flask --app src.app:app db upgrade
 python -m deployment.seed
 flask --app src.app:app run --debug
 ```
 
-Password for all demo accounts: `DemoPassword123!`
+All demo accounts use password `DemoPassword123!`:
 
-1. **Patient (`patient@clinic.test`):** *Book a visit* → filter *Cardiology* → *Request appointment* for **Dr. Ahmed** with a reason → lands on *My appointments* (`Requested`). Submit again → inline **409** duplicate message.
-2. **Admin (`admin@clinic.test`):** *Schedule queue* → select request → choose tomorrow → click a green **Free** slot → *Confirm appointment*.
-   - Have a second patient request Dr. Ahmed, then try the same slot → inline **"Time already booked"** (409).
-   - Try `07:00` → inline **"outside working hours"** (422).
-3. **Doctor (`doctor1@clinic.test`):** *My schedule* shows the confirmed patient + read-only day calendar; *Notifications* shows request & confirmation.
-4. **Patient:** *My appointments* now shows `Confirmed` with date/time and room `A101`.
+1. Login as `patient@clinic.test` → **Book a visit** → Cardiology → request **Dr. Ahmed** with a reason. Try requesting him again to see the duplicate error.
+2. Login as `admin@clinic.test` → **Schedule queue** → select the request → click a green free slot tomorrow → **Confirm appointment**.
+3. Request Dr. Ahmed from a second patient account and try the same slot → "Time already booked". Try `07:00` → "outside working hours".
+4. Login as `doctor1@clinic.test` → **My schedule** and **Notifications** show the visit.
+5. Login back as `patient@clinic.test` → **My appointments** shows `Confirmed` with the date/time and room A101.
