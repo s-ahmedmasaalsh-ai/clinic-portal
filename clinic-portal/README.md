@@ -39,9 +39,12 @@ create a new migration, review it, and run `db upgrade`.
 
 Demo accounts:
 
+- patient@clinic.test
 - admin@clinic.test
 - pharmacist@clinic.test
-- doctor1@clinic.test
+- doctor1@clinic.test (Cardiology)
+- doctor2@clinic.test (Dermatology)
+- doctor3@clinic.test (Pediatrics)
 
 Password for demo accounts:
 
@@ -49,11 +52,15 @@ Password for demo accounts:
 
 These credentials are for local development only.
 
+Demo doctors have working hours 09:00–17:00 (all weekdays, 30-minute slots).
+See `deployment/run_instructions.md` for the full walkthrough and
+`docs/traceability_person3.md` for the Phase 4 scheduling traceability report.
+
 ## Run
 
     flask --app src.app:app run --debug
 
 ## Tests
 
-    pytest -q
-    pytest --cov=src --cov-report=term-missing
+    PYTHONPATH=. pytest -q
+    PYTHONPATH=. pytest --cov=src --cov-report=term-missing
