@@ -10,8 +10,6 @@ from wtforms.widgets import HiddenInput
 
 
 class AppointmentRequestForm(FlaskForm):
-    """طلب حجز من المريض (FR5): بدون اختيار وقت؛ الأدمن يحدد الميعاد لاحقاً."""
-
     doctor_id = IntegerField(
         "Doctor",
         validators=[DataRequired(), NumberRange(min=1)],
@@ -28,8 +26,6 @@ class AppointmentRequestForm(FlaskForm):
 
 
 class ScheduleAppointmentForm(FlaskForm):
-    """تحديد ميعاد الطلب على جدول الدكتور بواسطة الأدمن (FR6)."""
-
     request_id = IntegerField(
         "Request",
         validators=[DataRequired(), NumberRange(min=1)],
@@ -47,6 +43,4 @@ class ScheduleAppointmentForm(FlaskForm):
 
 
 class NotificationReadForm(FlaskForm):
-    """فورم CSRF فقط لتحديث حالة قراءة الإشعارات عبر POST."""
-
     submit = SubmitField("Mark as read")

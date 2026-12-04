@@ -23,15 +23,11 @@ from src.models.repositories.user_repository import UserRepository
 
 
 class SchedulingService:
-    """قواعد الحجز والجدولة. الـ controller ينادي الميثودز دي وكل commit/rollback هنا."""
-
     def __init__(self, repo=None, clock=None):
         self.repo = repo or AppointmentRepository()
         self.users = UserRepository()
-        # clock عشان نقدر نثبت الوقت في الاختبارات
-        self.clock = clock or datetime.utcnow
 
-    # ---------- فحوصات مشتركة ----------
+        self.clock = clock or datetime.utcnow
 
     def _check_patient(self, patient_id):
         patient = self.users.get_by_id(patient_id)
@@ -57,18 +53,18 @@ class SchedulingService:
             raise AccessDenied("Only an active admin can perform this action.")
         return admin
 
-    # ---------- FR4: عرض التخصصات والدكاترة ----------
-
     def get_specialties(self):
         return self.repo.list_active_specialties()
 
     def get_doctors(self, specialty_id=None):
-        if specialty_id is not None and self.repo.get_active_specialty(specialty_id) is None:
+        if (
+            specialty_id is not None
+            and self.repo.get_active_specialty(specialty_id) is None
+        ):
             raise NotFound("Specialty not found or inactive.")
         return self.repo.list_doctors(specialty_id)
 
     def get_directory(self, specialty_id=None):
-        """بيجهز كل بيانات صفحة الحجز بما فيها أقرب يوم فاضي لكل دكتور."""
         selected = None
         if specialty_id is not None:
             selected = self.repo.get_active_specialty(specialty_id)
@@ -80,7 +76,7 @@ class SchedulingService:
         next_available = {}
         for doctor in doctors:
             next_available[doctor.user_id] = None
-            # ندور في أول 14 يوم جايين
+
             for offset in range(15):
                 day = now.date() + timedelta(days=offset)
                 if doctor.available_slots(day, now=now):
@@ -94,8 +90,6 @@ class SchedulingService:
             "next_available": next_available,
         }
 
-    # ---------- FR5: المريض يبعت طلب حجز ----------
-
     def create_request(self, *, patient_id, doctor_id, reason=None):
         reason = (reason or "").strip() or None
         if reason and len(reason) > 500:
@@ -103,7 +97,7 @@ class SchedulingService:
 
         try:
             patient = self._check_patient(patient_id)
-            # نقفل صف المريض عشان لو بعت الطلب مرتين في نفس اللحظة مايتسجلوش
+
             self.repo.lock_patient(patient_id)
             doctor = self._check_doctor(doctor_id)
 
@@ -121,7 +115,7 @@ class SchedulingService:
                 status=AppointmentStatus.REQUESTED,
             )
             self.repo.add(appt)
-            db.session.flush()  # عشان ناخد رقم الطلب قبل الإشعارات
+            db.session.flush()
 
             for admin_id in self.repo.list_active_admin_ids():
                 self.repo.add_notification(
@@ -135,7 +129,10 @@ class SchedulingService:
                 f"{patient.name} requested an appointment with you (request #{appt.id}).",
             )
             self.users.add_audit(
-                user_id=patient.id, action="appointment_requested", entity="appointment", entity_id=appt.id
+                user_id=patient.id,
+                action="appointment_requested",
+                entity="appointment",
+                entity_id=appt.id,
             )
             db.session.commit()
             return appt
@@ -145,8 +142,6 @@ class SchedulingService:
         except Exception:
             db.session.rollback()
             raise
-
-    # ---------- FR6: الأدمن يحدد الميعاد ويمنع التعارض ----------
 
     def get_pending_requests(self):
         return self.repo.list_pending_requests()
@@ -182,7 +177,7 @@ class SchedulingService:
             raise ValidationError("A valid date and time is required.")
         if value.tzinfo is not None:
             value = value.astimezone(timezone.utc).replace(tzinfo=None)
-        # بنشيل الثواني عشان MySQL DATETIME مبيخزنش أجزاء الثانية
+
         return value.replace(second=0, microsecond=0)
 
     def schedule(self, *, request_id, scheduled_at, admin_id):
@@ -196,8 +191,6 @@ class SchedulingService:
             if appt is None:
                 raise NotFound("Appointment request not found.")
 
-            # قفل صف الدكتور أولاً: يمنع اتنين أدمن يحجزوا نفس المعاد في نفس اللحظة
-            # حتى لو لسه مفيش مواعيد متسجلة للدكتور ده.
             self.repo.lock_doctor(appt.doctor_id)
             appt = db.session.get(Appointment, request_id, with_for_update=True)
 
@@ -212,14 +205,12 @@ class SchedulingService:
                 raise ValidationError("Invalid doctor consultation duration.")
             end = start + timedelta(minutes=duration)
 
-            # 1) لازم يكون جوه الدوام
             shift = self.repo.get_working_hours(doctor.user_id, start.weekday())
             if shift is None or not shift.contains_slot(start, end):
                 raise ValidationError(
                     f"The selected time is outside Dr. {doctor.user.name}'s working hours."
                 )
 
-            # 2) ميتعارضش مع كشف تاني
             others = self.repo.find_overlapping_candidates(
                 doctor.user_id, start, end, exclude_id=appt.id
             )
@@ -230,7 +221,11 @@ class SchedulingService:
                 )
 
             appt.confirm(start, admin.id, duration)
-            patient_name = appt.patient.name if appt.patient else self.users.get_by_id(appt.patient_id).name
+            patient_name = (
+                appt.patient.name
+                if appt.patient
+                else self.users.get_by_id(appt.patient_id).name
+            )
             when = f"{start:%Y-%m-%d at %H:%M}"
 
             self.repo.add_notification(
@@ -244,7 +239,10 @@ class SchedulingService:
                 f"{patient_name} is scheduled with you on {when} (appointment #{appt.id}).",
             )
             self.users.add_audit(
-                user_id=admin.id, action="appointment_scheduled", entity="appointment", entity_id=appt.id
+                user_id=admin.id,
+                action="appointment_scheduled",
+                entity="appointment",
+                entity_id=appt.id,
             )
             db.session.commit()
             return appt
@@ -255,17 +253,18 @@ class SchedulingService:
             db.session.rollback()
             raise
 
-    # ---------- FR7: عرض مواعيد المريض والدكتور ----------
-
     @staticmethod
     def partition_appointments(appointments, now=None):
-        """بيقسم المواعيد لطلبات مستنية / قادمة / سابقة ويرتبها بالتاريخ."""
         now = now or datetime.utcnow()
         pending, upcoming, past = [], [], []
         for appt in appointments:
             if appt.status == AppointmentStatus.REQUESTED:
                 pending.append(appt)
-            elif appt.scheduled_at and appt.scheduled_at >= now and appt.status != AppointmentStatus.CANCELLED:
+            elif (
+                appt.scheduled_at
+                and appt.scheduled_at >= now
+                and appt.status != AppointmentStatus.CANCELLED
+            ):
                 upcoming.append(appt)
             else:
                 past.append(appt)
@@ -273,19 +272,30 @@ class SchedulingService:
         pending.sort(key=lambda a: (a.requested_at or now, a.id))
         upcoming.sort(key=lambda a: (a.scheduled_at, a.id))
         past.sort(key=lambda a: (a.scheduled_at or datetime.min, a.id), reverse=True)
-        return {"all": pending + upcoming + past, "pending": pending, "upcoming": upcoming, "past": past}
+        return {
+            "all": pending + upcoming + past,
+            "pending": pending,
+            "upcoming": upcoming,
+            "past": past,
+        }
 
     def get_patient_appointments(self, patient_id):
         self._check_patient(patient_id)
-        return self.partition_appointments(self.repo.list_for_patient(patient_id), self.clock())
+        return self.partition_appointments(
+            self.repo.list_for_patient(patient_id), self.clock()
+        )
 
     def get_doctor_appointments(self, doctor_id):
         user = self.users.get_by_id(doctor_id)
-        if user is None or user.role != ROLE_DOCTOR or db.session.get(Doctor, doctor_id) is None:
+        if (
+            user is None
+            or user.role != ROLE_DOCTOR
+            or db.session.get(Doctor, doctor_id) is None
+        ):
             raise NotFound("Doctor profile not found.")
-        return self.partition_appointments(self.repo.list_for_doctor(doctor_id), self.clock())
-
-    # ---------- الإشعارات ----------
+        return self.partition_appointments(
+            self.repo.list_for_doctor(doctor_id), self.clock()
+        )
 
     def list_notifications(self, user_id, unread_only=False):
         return self.repo.list_notifications(user_id, unread_only=unread_only)

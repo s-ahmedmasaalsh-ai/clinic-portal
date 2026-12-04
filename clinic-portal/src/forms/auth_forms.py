@@ -12,12 +12,6 @@ from wtforms.validators import (
 
 
 class PortalEmail(Email):
-    """
-    يسمح بالنطاقات المحجوزة مثل clinic.test في التطوير المحلي.
-
-    email-validator 2.x يرفض .test افتراضياً، مما كان يمنع حسابات seed من الدخول.
-    """
-
     def __call__(self, form, field):
         if not current_app.config.get("ALLOW_RESERVED_TLD_EMAILS", False):
             return super().__call__(form, field)

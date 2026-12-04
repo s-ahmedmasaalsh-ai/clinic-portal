@@ -1,6 +1,3 @@
-// Progressive enhancement only: all forms work without JavaScript.
-// No scheduling or permission rules run in the browser (SDD 3.2).
-
 document.addEventListener("DOMContentLoaded", () => {
     const slotInput = document.querySelector('input[name="scheduled_at"]');
     const slotButtons = document.querySelectorAll("[data-slot]");

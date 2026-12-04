@@ -47,7 +47,7 @@ def create_app(config_object=Config):
             return None
 
     # تأكد من استيراد كل موديلات الأعضاء قبل تشغيل migrations.
-    from src.models.entities import appointment  # noqa: F401  (شخص 3: الجدولة)
+    from src.models.entities import appointment
     # from src.models.entities import clinical
     # from src.models.entities import pharmacy
 
@@ -61,7 +61,6 @@ def create_app(config_object=Config):
 
     @app.context_processor
     def inject_layout_context():
-        """يمرر عدد الإشعارات غير المقروءة وفورم الخروج لكل الصفحات."""
         unread_count = 0
         if current_user.is_authenticated:
             from src.services.scheduling_service import SchedulingService
@@ -69,7 +68,6 @@ def create_app(config_object=Config):
             try:
                 unread_count = SchedulingService().unread_count(current_user.id)
             except SQLAlchemyError:
-                # قبل تشغيل migrations لا نكسر صفحات الدخول.
                 db.session.rollback()
         return {
             "unread_notifications_count": unread_count,
@@ -89,7 +87,6 @@ def create_app(config_object=Config):
     @app.route("/dashboard")
     @login_required
     def dashboard():
-        """لوحة الدور الحالية مع روابط الموديولات المدمجة."""
         return render_template("dashboard.html", user=current_user)
 
     @app.errorhandler(403)
