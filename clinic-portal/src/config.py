@@ -27,7 +27,10 @@ class Config:
 
     # حماية الـ session cookie.
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
+
+    # فعّلها لو التطبيق ورا reverse proxy بيمرر X-Forwarded-*
+    BEHIND_PROXY = os.getenv("BEHIND_PROXY", "false").lower() == "true"
 
     # في السيرفر الحقيقي باستخدام HTTPS خليها true في البيئة.
     SESSION_COOKIE_SECURE = (

@@ -179,12 +179,7 @@ class Doctor(db.Model):
 
 
     def available_slots(self, day, *, now=None):
-        """
-        المواعيد المتاحة للدكتور في يوم محدد (SDD Figure 4.8).
-
-        دالة نقية على الكائن بعد تحميل working_hours وappointments،
-        وتناديها SchedulingService.available_slots().
-        """
+        """يرجع المعادات الفاضية في يوم معين حسب الدوام ومدة الكشف والحجوزات الموجودة."""
         from datetime import datetime, time, timedelta
 
         duration = self.consultation_minutes or 30

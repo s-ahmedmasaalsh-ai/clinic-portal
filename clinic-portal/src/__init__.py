@@ -19,6 +19,11 @@ def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
 
+    if app.config.get("BEHIND_PROXY"):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
     # نرفض تشغيل التطبيق بمفتاح جلسة غير مضبوط.
     if not app.config.get("SECRET_KEY"):
         raise RuntimeError(

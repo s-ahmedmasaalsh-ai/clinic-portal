@@ -411,3 +411,44 @@ def test_csrf_enforced_on_scheduling_posts_when_enabled():
     with csrf_app.app_context():
         db.session.remove()
         db.drop_all()
+
+
+def test_https_proxy_iframe_login_keeps_session_cookie():
+    """يتأكد إن الكوكي SameSite=None; Secure يشتغل ورا بروكسي HTTPS بدون 400."""
+
+    class ProxyConfig(TestConfig):
+        WTF_CSRF_ENABLED = True
+        BEHIND_PROXY = True
+        SESSION_COOKIE_SECURE = True
+        SESSION_COOKIE_SAMESITE = "None"
+
+    proxy_app = create_app(ProxyConfig)
+    with proxy_app.app_context():
+        db.create_all()
+        from tests.fixtures.scheduling import PASSWORD
+        user = create_user(ROLE_PATIENT, email="proxy@clinic.test")
+        db.session.commit()
+        email, password = user.email, PASSWORD
+
+    base = "https://5000-preview.e2b.app"
+    proxy_client = proxy_app.test_client()
+    login_page = proxy_client.get("/auth/login", base_url=base)
+    cookie_header = login_page.headers["Set-Cookie"]
+    assert "Secure" in cookie_header and "SameSite=None" in cookie_header
+
+    token = re.search(
+        r'name="csrf_token"[^>]*value="([^"]+)"', login_page.data.decode()
+    ).group(1)
+    response = proxy_client.post(
+        "/auth/login",
+        base_url=base,
+        headers={"Referer": f"{base}/auth/login"},
+        data={"email": email, "password": password, "csrf_token": token},
+    )
+    assert response.status_code == 302
+    dashboard = proxy_client.get("/dashboard", base_url=base)
+    assert dashboard.status_code == 200
+
+    with proxy_app.app_context():
+        db.session.remove()
+        db.drop_all()
