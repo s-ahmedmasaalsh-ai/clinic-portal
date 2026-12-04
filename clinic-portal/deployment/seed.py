@@ -1,5 +1,5 @@
 """
-إضافة حسابات وتخصصات ودكاترة تجريبية.
+إضافة حسابات وتخصصات ودكاترة وساعات عمل تجريبية.
 
 التشغيل من root المشروع:
 
@@ -7,18 +7,21 @@
 
 مهم:
 - السكريبت لا يمسح قاعدة البيانات.
-- لو الحساب أو التخصص موجود، لا يكرره.
+- لو الحساب أو التخصص أو ساعات العمل موجودة، لا يكررها.
 - كلمات المرور هنا للتجربة المحلية فقط.
-- الأدوية وساعات العمل تعتمد على موديلات الشخص الثالث والرابع،
-  لذلك تُضاف بعد دمج شغلهم.
+- الأدوية تعتمد على موديلات الشخص الرابع، لذلك تُضاف بعد دمج شغله.
 """
+
+from datetime import time
 
 from src import create_app
 from src.extensions import db
+from src.models.entities.appointment import WorkingHours
 from src.models.entities.user import (
     Doctor,
     ROLE_ADMIN,
     ROLE_DOCTOR,
+    ROLE_PATIENT,
     ROLE_PHARMACIST,
     Specialty,
     User,
@@ -88,7 +91,33 @@ def get_or_create_doctor(name, email, specialty, room):
     )
 
     db.session.add(doctor)
+    db.session.flush()
     return doctor
+
+
+def ensure_working_hours(doctor, weekdays=range(7), start=time(9, 0), end=time(17, 0)):
+    """
+    إضافة ساعات العمل للدكتور بدون تكرار (شخص 3 — FR6).
+
+    نستخدم 09:00–17:00 طوال أيام الأسبوع في البيانات التجريبية حتى يتمكن
+    المعيد من تجربة الجدولة في أي يوم، مع إمكانية تعديلها من قاعدة البيانات.
+    """
+    existing = {
+        row.weekday
+        for row in db.session.execute(
+            db.select(WorkingHours).where(WorkingHours.doctor_id == doctor.user_id)
+        ).scalars()
+    }
+    for weekday in weekdays:
+        if weekday not in existing:
+            db.session.add(
+                WorkingHours(
+                    doctor_id=doctor.user_id,
+                    weekday=weekday,
+                    start_time=start,
+                    end_time=end,
+                )
+            )
 
 
 def main():
@@ -111,32 +140,41 @@ def main():
             ROLE_PHARMACIST,
         )
 
-        get_or_create_doctor(
-            "Dr. Ahmed",
-            "doctor1@clinic.test",
-            cardiology,
-            "A101",
+        get_or_create_user(
+            "Demo Patient",
+            "patient@clinic.test",
+            ROLE_PATIENT,
         )
 
-        get_or_create_doctor(
-            "Dr. Sara",
-            "doctor2@clinic.test",
-            dermatology,
-            "A102",
-        )
+        doctors = [
+            get_or_create_doctor(
+                "Dr. Ahmed",
+                "doctor1@clinic.test",
+                cardiology,
+                "A101",
+            ),
+            get_or_create_doctor(
+                "Dr. Sara",
+                "doctor2@clinic.test",
+                dermatology,
+                "A102",
+            ),
+            get_or_create_doctor(
+                "Dr. Mona",
+                "doctor3@clinic.test",
+                pediatrics,
+                "A103",
+            ),
+        ]
 
-        get_or_create_doctor(
-            "Dr. Mona",
-            "doctor3@clinic.test",
-            pediatrics,
-            "A103",
-        )
+        for doctor in doctors:
+            ensure_working_hours(doctor)
 
         db.session.commit()
 
-        print("Demo users and specialties are ready.")
+        print("Demo users, specialties, and doctor working hours are ready.")
         print(f"Demo password: {DEMO_PASSWORD}")
-        print("Add working hours and medicines after team integration.")
+        print("Add medicines after merging the pharmacy module.")
 
 
 if __name__ == "__main__":

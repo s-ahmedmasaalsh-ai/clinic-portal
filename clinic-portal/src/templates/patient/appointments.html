@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}My appointments · Clinic Portal{% endblock %}
+
+{% block content %}
+    <div class="page-heading page-heading--split">
+        <div>
+            <h2>My appointments</h2>
+            <p>Track your requests and confirmed visits sorted by date.</p>
+        </div>
+        <a class="btn btn--primary" href="{{ url_for('appointment.book') }}">Book a visit</a>
+    </div>
+
+    {% if not schedule.all %}
+        <div class="card empty-state">
+            <h3>No appointments yet</h3>
+            <p>You have not requested any appointments. Choose a specialty and doctor to get started.</p>
+            <a class="btn btn--primary" href="{{ url_for('appointment.book') }}">Browse doctors</a>
+        </div>
+    {% endif %}
+
+    {% if schedule.pending %}
+        <section class="card">
+            <h3>Pending requests</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Request</th><th>Doctor</th><th>Specialty</th><th>Requested at</th><th>Time</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for appt in schedule.pending %}
+                            <tr>
+                                <td>#{{ appt.id }}</td>
+                                <td>Dr. {{ appt.doctor.user.name }}</td>
+                                <td>{{ appt.doctor.specialty.name }}</td>
+                                <td>{{ appt.requested_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>Awaiting admin scheduling</td>
+                                <td>{{ status_badge(appt.status) }}</td>
+                            </tr>
+                            {% if appt.reason %}
+                                <tr class="row-detail"><td colspan="6"><strong>Reason:</strong> {{ appt.reason }}</td></tr>
+                            {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="card">
+        <h3>Upcoming appointments</h3>
+        {% if not schedule.upcoming %}
+            <p class="empty-state">No upcoming confirmed appointments.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Date &amp; time</th><th>Doctor</th><th>Room</th><th>Duration</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for appt in schedule.upcoming %}
+                            <tr>
+                                <td>#{{ appt.id }}</td>
+                                <td>{{ appt.scheduled_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>Dr. {{ appt.doctor.user.name }} <span class="muted">({{ appt.doctor.specialty.name }})</span></td>
+                                <td>{{ appt.doctor.clinic_room or 'TBA' }}</td>
+                                <td>{{ appt.effective_duration_minutes }} min</td>
+                                <td>{{ status_badge(appt.status) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h3>Past &amp; cancelled appointments</h3>
+        {% if not schedule.past %}
+            <p class="empty-state">No past appointments.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Date &amp; time</th><th>Doctor</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for appt in schedule.past %}
+                            <tr>
+                                <td>#{{ appt.id }}</td>
+                                <td>{{ appt.scheduled_at.strftime('%Y-%m-%d %H:%M') if appt.scheduled_at else '—' }}</td>
+                                <td>Dr. {{ appt.doctor.user.name }}</td>
+                                <td>{{ status_badge(appt.status) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}
