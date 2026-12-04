@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Schedule queue · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Request queue &amp; doctor calendar</h2>
+        <p>Select a pending request, pick a free slot on the doctor's day, and confirm.</p>
+    </section>
+
+    <div class="layout-two-col layout-two-col--queue">
+        <div>
+            <section class="card">
+                <h3>Pending appointment requests ({{ pending_requests|length }})</h3>
+                {% if not pending_requests %}
+                    <p class="empty-state">No pending appointment requests.</p>
+                {% else %}
+                    <ul class="queue-list">
+                        {% for req in pending_requests %}
+                            <li class="queue-item{% if selected_request and selected_request.id == req.id %} queue-item--selected{% endif %}">
+                                <a href="{{ url_for('appointment.admin_schedule', request_id=req.id, doctor_id=req.doctor_id, date=selected_day.isoformat()) }}">
+                                    <strong>#{{ req.id }} · {{ req.patient.name }}</strong>
+                                    <span>Dr. {{ req.doctor.user.name }} ({{ req.doctor.specialty.name }})</span>
+                                    <small>Requested {{ req.requested_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                                </a>
+                                {% if req.reason %}
+                                    <p class="queue-reason">{{ req.reason }}</p>
+                                {% endif %}
+                                {{ status_badge(req.status) }}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </section>
+
+            {% if selected_request or form.request_id.data %}
+                <section class="card" id="schedule-panel">
+                    <h3>
+                        Schedule request #{{ selected_request.id if selected_request else form.request_id.data }}
+                    </h3>
+                    {% if selected_request %}
+                        <p>
+                            <strong>Patient:</strong> {{ selected_request.patient.name }}<br>
+                            <strong>Doctor:</strong> Dr. {{ selected_request.doctor.user.name }}
+                            ({{ selected_request.doctor.consultation_minutes }} min)
+                        </p>
+                    {% endif %}
+
+                    <form method="post" action="{{ url_for('appointment.schedule') }}">
+                        {{ form.hidden_tag() }}
+                        {{ field_errors(form.request_id) }}
+
+                        <div class="form-field{% if form.scheduled_at.errors or error_message %} form-field--invalid{% endif %}">
+                            {{ form.scheduled_at.label }}
+                            {{ form.scheduled_at() }}
+                            {{ field_errors(form.scheduled_at) }}
+                            {% if error_message %}
+                                <div class="inline-error" role="alert">{{ error_message }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="rules-box">
+                            <strong>Scheduling rules (FR6)</strong>
+                            <ol>
+                                <li>Must fall completely inside the doctor's working hours.</li>
+                                <li>Must not overlap any confirmed appointment.</li>
+                                <li>Confirmed directly by Admin without doctor approval.</li>
+                            </ol>
+                        </div>
+
+                        {{ form.submit(class='btn btn--primary') }}
+                    </form>
+                </section>
+            {% endif %}
+
+            <section class="card">
+                <h3>Doctor follow-up requests (FR10)</h3>
+                {% if not follow_ups %}
+                    <p class="empty-state">No open follow-up requests.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Visit</th><th>Patient</th><th>Doctor</th><th>Suggested after</th><th>Status</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for fu in follow_ups %}
+                                    <tr>
+                                        <td>#{{ fu.appointment_id }}</td>
+                                        <td>{{ fu.patient_name or 'Patient #' ~ fu.appointment_id }}</td>
+                                        <td>{{ ('Dr. ' ~ fu.doctor_name) if fu.doctor_name else '—' }}</td>
+                                        <td>{{ fu.interval_days ~ ' days' if fu.interval_days is not none else '—' }}</td>
+                                        <td>{{ status_badge(fu.status) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+
+        <section class="card" aria-label="Doctor day calendar">
+            <h3>Doctor day calendar</h3>
+            {% if not doctors %}
+                <p class="empty-state">No active doctors to display.</p>
+            {% else %}
+                <form method="get" action="{{ url_for('appointment.admin_schedule') }}" class="calendar-controls">
+                    {% if selected_request %}
+                        <input type="hidden" name="request_id" value="{{ selected_request.id }}">
+                    {% endif %}
+                    <div class="form-field">
+                        <label for="doctor_id">Doctor</label>
+                        <select id="doctor_id" name="doctor_id" data-autosubmit>
+                            {% for doctor in doctors %}
+                                <option value="{{ doctor.user_id }}" {% if doctor.user_id == selected_doctor_id %}selected{% endif %}>
+                                    Dr. {{ doctor.user.name }} ({{ doctor.consultation_minutes }} min)
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="date">Day</label>
+                        <input type="date" id="date" name="date" value="{{ selected_day.isoformat() }}">
+                    </div>
+                    <button type="submit" class="btn">Show day</button>
+                </form>
+
+                {% if day_view %}
+                    <p>
+                        <strong>Working hours:</strong>
+                        {% if day_view.working_hours %}
+                            {{ day_view.working_hours.start_time.strftime('%H:%M') }} –
+                            {{ day_view.working_hours.end_time.strftime('%H:%M') }}
+                        {% else %}
+                            Not working on {{ selected_day.strftime('%A') }}
+                        {% endif %}
+                    </p>
+
+                    <ul class="legend" aria-label="Calendar legend">
+                        <li><span class="legend-swatch legend-swatch--free"></span>Free slot</li>
+                        <li><span class="legend-swatch legend-swatch--booked"></span>Booked / outside working hours</li>
+                        <li><span class="legend-swatch legend-swatch--selected"></span>Current selection</li>
+                    </ul>
+
+                    <h4>Available slots</h4>
+                    {% if not day_view.available_slots %}
+                        <p class="empty-state">No free slots on this day.</p>
+                    {% else %}
+                        <div class="slot-grid">
+                            {% for slot in day_view.available_slots %}
+                                <button type="button" class="slot slot--free" data-slot="{{ slot.strftime('%Y-%m-%dT%H:%M') }}">
+                                    {{ slot.strftime('%H:%M') }} · Free
+                                </button>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                    <h4>Booked on {{ selected_day.strftime('%Y-%m-%d') }}</h4>
+                    {% if not day_view.appointments %}
+                        <p class="empty-state">No booked appointments on this day.</p>
+                    {% else %}
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr><th>Time</th><th>Patient</th><th>Status</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for appt in day_view.appointments %}
+                                        <tr class="row-booked">
+                                            <td>{{ appt.scheduled_at.strftime('%H:%M') }} – {{ appt.end_at.strftime('%H:%M') }}</td>
+                                            <td>{{ appt.patient.name }}</td>
+                                            <td>{{ status_badge(appt.status) }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                {% endif %}
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}

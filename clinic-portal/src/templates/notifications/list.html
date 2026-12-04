@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}Notifications · Clinic Portal{% endblock %}
+
+{% block content %}
+    <div class="page-heading page-heading--split">
+        <div>
+            <h2>Notifications</h2>
+            <p>In-app updates for your requests and scheduled appointments.</p>
+        </div>
+        <div class="toolbar">
+            <a class="btn{% if not unread_only %} btn--primary{% endif %}" href="{{ url_for('appointment.notifications') }}">All</a>
+            <a class="btn{% if unread_only %} btn--primary{% endif %}" href="{{ url_for('appointment.notifications', filter='unread') }}">Unread ({{ unread_notifications_count }})</a>
+            {% if unread_notifications_count %}
+                <form method="post" action="{{ url_for('appointment.mark_all_notifications_read') }}" class="inline-form">
+                    {{ read_form.hidden_tag() }}
+                    <button type="submit" class="btn">Mark all as read</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not notifications %}
+        <p class="empty-state">No notifications to show.</p>
+    {% else %}
+        <ul class="notification-list">
+            {% for item in notifications %}
+                <li class="card notification{% if not item.is_read %} notification--unread{% endif %}">
+                    <div class="notification__body">
+                        <div class="notification__header">
+                            <h3>{{ item.title }}</h3>
+                            {% if not item.is_read %}
+                                {{ status_badge('New') }}
+                            {% endif %}
+                        </div>
+                        <p>{{ item.body }}</p>
+                        <small>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                    </div>
+                    {% if not item.is_read %}
+                        <form method="post" action="{{ url_for('appointment.mark_notification_read', notification_id=item.id) }}">
+                            {{ read_form.hidden_tag() }}
+                            <button type="submit" class="btn">Mark as read</button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}

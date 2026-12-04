@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Book a visit · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Book a visit</h2>
+        <p>Choose a specialty, compare doctors, and send a request. The clinic admin confirms the exact time.</p>
+    </section>
+
+    <div class="layout-two-col">
+        <aside class="card rail">
+            <h3>Filter by specialty</h3>
+            <form method="get" action="{{ url_for('appointment.book') }}">
+                <div class="form-field">
+                    <label for="specialty_id">Specialty</label>
+                    <select id="specialty_id" name="specialty_id" data-autosubmit>
+                        <option value="">All specialties</option>
+                        {% for specialty in specialties %}
+                            <option value="{{ specialty.id }}"
+                                {% if selected_specialty and selected_specialty.id == specialty.id %}selected{% endif %}>
+                                {{ specialty.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn">Show doctors</button>
+            </form>
+            <p class="hint">After you send a request, the admin places it inside the doctor's working hours and you receive a notification.</p>
+        </aside>
+
+        <section aria-label="Available doctors">
+            {% if not doctors %}
+                <div class="card empty-state">
+                    <h3>No doctors available</h3>
+                    <p>
+                        {% if selected_specialty %}
+                            There are currently no doctors available in {{ selected_specialty.name }}.
+                        {% else %}
+                            There are currently no doctors available.
+                        {% endif %}
+                    </p>
+                </div>
+            {% endif %}
+
+            <div class="card-grid">
+                {% for doctor in doctors %}
+                    {% set is_error_card = (error_doctor_id == doctor.user_id) %}
+                    <article class="card doctor-card">
+                        <h3>Dr. {{ doctor.user.name }}</h3>
+                        <p class="muted">{{ doctor.specialty.name }}</p>
+                        {% if doctor.bio %}
+                            <p>{{ doctor.bio }}</p>
+                        {% endif %}
+                        <dl class="meta-list">
+                            <div><dt>Room</dt><dd>{{ doctor.clinic_room or 'TBA' }}</dd></div>
+                            <div><dt>Visit length</dt><dd>{{ doctor.consultation_minutes }} min</dd></div>
+                            <div>
+                                <dt>Next available</dt>
+                                <dd>
+                                    {% set next_day = next_available.get(doctor.user_id) %}
+                                    {{ next_day.strftime('%a %Y-%m-%d') if next_day else 'No open slots in 14 days' }}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <details class="request-panel"{% if is_error_card %} open{% endif %}>
+                            <summary>Request appointment with Dr. {{ doctor.user.name }}</summary>
+                            <form method="post" action="{{ url_for('appointment.request_appointment') }}" class="request-form">
+                                {{ form.csrf_token }}
+                                {{ form.doctor_id(value=doctor.user_id) }}
+
+                                {% if is_error_card and error_message %}
+                                    <div class="inline-error" role="alert">{{ error_message }}</div>
+                                {% endif %}
+
+                                <div class="form-field{% if is_error_card and form.reason.errors %} form-field--invalid{% endif %}">
+                                    <label for="reason-{{ doctor.user_id }}">Reason for visit (optional)</label>
+                                    {% if is_error_card %}
+                                        {{ form.reason(id='reason-' ~ doctor.user_id) }}
+                                        {{ field_errors(form.reason) }}
+                                    {% else %}
+                                        <textarea id="reason-{{ doctor.user_id }}" name="reason" rows="3" maxlength="500"></textarea>
+                                    {% endif %}
+                                </div>
+                                <button type="submit" class="btn btn--primary">Request appointment</button>
+                            </form>
+                        </details>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+{% endblock %}

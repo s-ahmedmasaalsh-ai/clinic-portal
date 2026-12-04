@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Access denied · Clinic Portal{% endblock %}
+{% block content %}
+    <section class="card error-card">
+        <h2>403 — Access denied</h2>
+        <p>You do not have permission to open this page with your current role.</p>
+        <a class="btn btn--primary" href="{{ url_for('index') }}">Back to portal</a>
+    </section>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}My schedule · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>My schedule</h2>
+        <p>Your upcoming and past appointments, plus a read-only view of your daily calendar.</p>
+    </section>
+
+    <section class="card">
+        <h3>Upcoming appointments</h3>
+        {% if not schedule.upcoming %}
+            <p class="empty-state">You have no upcoming appointments.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Date &amp; time</th><th>Patient</th><th>Reason</th><th>Status</th>{% if clinical_enabled %}<th>Action</th>{% endif %}</tr>
+                    </thead>
+                    <tbody>
+                        {% for appt in schedule.upcoming %}
+                            <tr>
+                                <td>#{{ appt.id }}</td>
+                                <td>{{ appt.scheduled_at.strftime('%Y-%m-%d %H:%M') }} ({{ appt.effective_duration_minutes }} min)</td>
+                                <td>{{ appt.patient.name }}</td>
+                                <td>{{ appt.reason or '—' }}</td>
+                                <td>{{ status_badge(appt.status) }}</td>
+                                {% if clinical_enabled %}
+                                    <td>
+                                        {% if appt.status == 'Confirmed' %}
+                                            <a class="btn btn--primary" href="/clinical/consultation/{{ appt.id }}">Open consultation</a>
+                                        {% endif %}
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
+    <div class="layout-two-col">
+        <section class="card">
+            <h3>Past &amp; cancelled appointments</h3>
+            {% if not schedule.past %}
+                <p class="empty-state">No past appointments.</p>
+            {% else %}
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>ID</th><th>Date &amp; time</th><th>Patient</th><th>Status</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for appt in schedule.past %}
+                                <tr>
+                                    <td>#{{ appt.id }}</td>
+                                    <td>{{ appt.scheduled_at.strftime('%Y-%m-%d %H:%M') if appt.scheduled_at else '—' }}</td>
+                                    <td>{{ appt.patient.name }}</td>
+                                    <td>{{ status_badge(appt.status) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="card" aria-label="Read-only day calendar">
+            <h3>Day calendar (read-only)</h3>
+            <form method="get" action="{{ url_for('appointment.doctor_appointments') }}" class="calendar-controls">
+                <div class="form-field">
+                    <label for="date">Day</label>
+                    <input type="date" id="date" name="date" value="{{ selected_day.isoformat() }}">
+                </div>
+                <button type="submit" class="btn">Show day</button>
+            </form>
+
+            <p>
+                <strong>Working hours:</strong>
+                {% if day_view.working_hours %}
+                    {{ day_view.working_hours.start_time.strftime('%H:%M') }} –
+                    {{ day_view.working_hours.end_time.strftime('%H:%M') }}
+                {% else %}
+                    Not working on {{ selected_day.strftime('%A') }}
+                {% endif %}
+            </p>
+
+            <ul class="legend" aria-label="Calendar legend">
+                <li><span class="legend-swatch legend-swatch--free"></span>Free slot</li>
+                <li><span class="legend-swatch legend-swatch--booked"></span>Booked / outside working hours</li>
+            </ul>
+
+            <h4>Booked appointments</h4>
+            {% if not day_view.appointments %}
+                <p class="empty-state">No booked appointments on this day.</p>
+            {% else %}
+                <ul class="day-list">
+                    {% for appt in day_view.appointments %}
+                        <li>
+                            <strong>{{ appt.scheduled_at.strftime('%H:%M') }} – {{ appt.end_at.strftime('%H:%M') }}</strong>
+                            {{ appt.patient.name }} {{ status_badge(appt.status) }}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            <h4>Free slots</h4>
+            {% if not day_view.available_slots %}
+                <p class="empty-state">No free slots on this day.</p>
+            {% else %}
+                <div class="slot-grid">
+                    {% for slot in day_view.available_slots %}
+                        <span class="slot slot--free">{{ slot.strftime('%H:%M') }} · Free</span>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}
