@@ -179,7 +179,6 @@ class Doctor(db.Model):
 
 
     def available_slots(self, day, *, now=None):
-        """يرجع المعادات الفاضية في يوم معين حسب الدوام ومدة الكشف والحجوزات الموجودة."""
         from datetime import datetime, time, timedelta
 
         duration = self.consultation_minutes or 30

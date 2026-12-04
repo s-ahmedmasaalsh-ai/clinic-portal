@@ -15,30 +15,29 @@ from src.models.entities.appointment import (
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, Doctor, Specialty, User
 from src.models.repositories.base import BaseRepository
 
-
-# حالات المتابعة اللي اتقفلت خلاص فمش تظهر للأدمن كطلب مفتوح
 DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 
 
 class AppointmentRepository(BaseRepository):
-    """كل استعلامات الداتابيز الخاصة بالمواعيد. الـ commit بيكون في الـ service."""
-
     def __init__(self):
         super().__init__(Appointment)
 
-    # ---------- التخصصات والدكاترة ----------
-
     def list_active_specialties(self):
-        stmt = db.select(Specialty).where(Specialty.is_active.is_(True)).order_by(Specialty.name)
+        stmt = (
+            db.select(Specialty)
+            .where(Specialty.is_active.is_(True))
+            .order_by(Specialty.name)
+        )
         return db.session.execute(stmt).scalars().all()
 
     def get_active_specialty(self, specialty_id):
-        stmt = db.select(Specialty).where(Specialty.id == specialty_id, Specialty.is_active.is_(True))
+        stmt = db.select(Specialty).where(
+            Specialty.id == specialty_id, Specialty.is_active.is_(True)
+        )
         return db.session.execute(stmt).scalar_one_or_none()
 
     @staticmethod
     def _active_doctors_query():
-        # joinedload/selectinload عشان منعملش query لكل دكتور لوحده في الصفحة
         return (
             db.select(Doctor)
             .join(Doctor.user)
@@ -67,20 +66,18 @@ class AppointmentRepository(BaseRepository):
         return db.session.execute(stmt).scalar_one_or_none()
 
     def list_active_admin_ids(self):
-        stmt = db.select(User.id).where(User.role == ROLE_ADMIN, User.account_status == "active")
+        stmt = db.select(User.id).where(
+            User.role == ROLE_ADMIN, User.account_status == "active"
+        )
         return list(db.session.execute(stmt).scalars().all())
-
-    # ---------- أقفال منع التزامن ----------
 
     @staticmethod
     def _lock_row(model, pk, column):
-        """
-        MySQL يدعم SELECT ... FOR UPDATE لكن SQLite يتجاهله؛
-        فعلى SQLite بنعمل update صوري على نفس الصف عشان نمسك قفل الكتابة قبل الفحص.
-        """
         if db.session.get_bind().dialect.name == "sqlite":
             pk_column = list(model.__table__.primary_key.columns)[0]
-            db.session.execute(db.update(model).where(pk_column == pk).values({column: column}))
+            db.session.execute(
+                db.update(model).where(pk_column == pk).values({column: column})
+            )
         else:
             db.session.get(model, pk, with_for_update=True)
 
@@ -89,8 +86,6 @@ class AppointmentRepository(BaseRepository):
 
     def lock_patient(self, patient_id):
         self._lock_row(User, patient_id, User.failed_login_attempts)
-
-    # ---------- ساعات العمل والحجوزات ----------
 
     def get_working_hours(self, doctor_id, weekday):
         stmt = db.select(WorkingHours).where(
@@ -126,10 +121,6 @@ class AppointmentRepository(BaseRepository):
         return db.session.execute(stmt).scalars().all()
 
     def find_overlapping_candidates(self, doctor_id, start, end, exclude_id=None):
-        """
-        نجيب المواعيد القريبة باستخدام فهرس (doctor_id, scheduled_at).
-        نرجع 8 ساعات لورا عشان نلقط أي كشف بدأ بدري ولسه شغال.
-        """
         stmt = (
             db.select(Appointment)
             .where(
@@ -179,7 +170,6 @@ class AppointmentRepository(BaseRepository):
         return db.session.execute(stmt).scalars().all()
 
     def list_open_follow_ups(self):
-        # لو الشخص الرابع لسه مدمجش clinical.py نرجع قائمة فاضية بدل ما السيرفر يقع
         try:
             from src.models.entities.clinical import FollowUpRequest
         except ImportError:
@@ -191,11 +181,11 @@ class AppointmentRepository(BaseRepository):
         if hasattr(FollowUpRequest, "appointment"):
             stmt = stmt.options(
                 joinedload(FollowUpRequest.appointment).joinedload(Appointment.patient),
-                joinedload(FollowUpRequest.appointment).joinedload(Appointment.doctor).joinedload(Doctor.user),
+                joinedload(FollowUpRequest.appointment)
+                .joinedload(Appointment.doctor)
+                .joinedload(Doctor.user),
             )
         return db.session.execute(stmt).scalars().all()
-
-    # ---------- الإشعارات ----------
 
     def add_notification(self, user_id, title, body):
         note = Notification(user_id=user_id, title=title, body=body)
@@ -220,7 +210,6 @@ class AppointmentRepository(BaseRepository):
         return db.session.execute(stmt).scalar_one()
 
     def get_notification(self, notification_id, user_id):
-        # بنفلتر بـ user_id عشان حد يقدر يقرأ أو يعدل إشعار غيره
         stmt = db.select(Notification).where(
             Notification.id == notification_id,
             Notification.user_id == user_id,

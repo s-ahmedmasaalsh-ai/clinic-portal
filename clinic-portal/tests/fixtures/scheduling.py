@@ -1,5 +1,3 @@
-"""مصانع بيانات اختبارات الجدولة (SDD 4.4.2: tests/fixtures)."""
-
 import bcrypt
 import itertools
 from datetime import date, datetime, time
@@ -19,13 +17,12 @@ from src.models.entities.user import (
     User,
 )
 
-
 PASSWORD = "StrongPassword123!"
 
-# مرجع زمني ثابت: الجمعة 2026-12-04 08:00، والاثنين التالي 2026-12-07.
+
 NOW = datetime(2026, 12, 4, 8, 0, 0)
-MONDAY = date(2026, 12, 7)  # weekday() == 0
-SUNDAY = date(2026, 12, 6)  # weekday() == 6
+MONDAY = date(2026, 12, 7)
+SUNDAY = date(2026, 12, 6)
 
 _counter = itertools.count(1)
 
@@ -47,7 +44,7 @@ def create_user(role=ROLE_PATIENT, *, name=None, email=None, active=True) -> Use
         account_status="active" if active else "suspended",
         failed_login_attempts=0,
     )
-    # نفس خوارزمية bcrypt لكن بتكلفة 4 في مصانع الاختبار لتسريع الـ suite.
+
     user.password_hash = bcrypt.hashpw(
         PASSWORD.encode("utf-8"), bcrypt.gensalt(rounds=4)
     ).decode("utf-8")
@@ -74,9 +71,7 @@ def create_doctor(
     end=time(12, 0),
 ) -> Doctor:
     specialty = specialty or create_specialty()
-    user = create_user(
-        ROLE_DOCTOR, name=f"Dr. Test {next_id()}", active=active
-    )
+    user = create_user(ROLE_DOCTOR, name=f"Dr. Test {next_id()}", active=active)
     doctor = Doctor(
         user_id=user.id,
         specialty_id=specialty.id,
@@ -105,13 +100,24 @@ def create_clinic() -> dict:
     doctor = create_doctor(specialty=specialty)
     patient = create_user(ROLE_PATIENT, name="Pat One")
     db.session.commit()
-    # حمّل الخصائص المطلوبة ثم افصل الكائنات حتى تُقرأ بأمان خارج app_context في الاختبارات.
+
     _ = (
-        admin.id, admin.email, admin.name, admin.role,
-        specialty.id, specialty.name,
-        doctor.user_id, doctor.specialty_id, doctor.consultation_minutes,
-        doctor.clinic_room, doctor.user.name, doctor.specialty.name,
-        patient.id, patient.email, patient.name, patient.role,
+        admin.id,
+        admin.email,
+        admin.name,
+        admin.role,
+        specialty.id,
+        specialty.name,
+        doctor.user_id,
+        doctor.specialty_id,
+        doctor.consultation_minutes,
+        doctor.clinic_room,
+        doctor.user.name,
+        doctor.specialty.name,
+        patient.id,
+        patient.email,
+        patient.name,
+        patient.role,
     )
     db.session.expunge_all()
     return {
@@ -135,11 +141,7 @@ def create_request(patient, doctor, *, reason="Checkup", status=None) -> Appoint
 
 
 def login(client, user_or_email):
-    email = (
-        user_or_email
-        if isinstance(user_or_email, str)
-        else user_or_email.email
-    )
+    email = user_or_email if isinstance(user_or_email, str) else user_or_email.email
     return client.post(
         "/auth/login",
         data={"email": email, "password": PASSWORD},

@@ -29,7 +29,6 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
 
-    # فعّلها لو التطبيق ورا reverse proxy بيمرر X-Forwarded-*
     BEHIND_PROXY = os.getenv("BEHIND_PROXY", "false").lower() == "true"
 
     # في السيرفر الحقيقي باستخدام HTTPS خليها true في البيئة.
@@ -40,7 +39,6 @@ class Config:
     # CSRF مفعّل تلقائياً بواسطة Flask-WTF.
     WTF_CSRF_ENABLED = True
 
-    # يسمح بدخول حسابات @clinic.test التجريبية محلياً؛ عطّلها في الإنتاج.
     ALLOW_RESERVED_TLD_EMAILS = (
         os.getenv("ALLOW_RESERVED_TLD_EMAILS", "true").lower() == "true"
     )

@@ -49,8 +49,6 @@ def slot(hour, minute=0, day=MONDAY) -> datetime:
     return datetime.combine(day, time(hour, minute))
 
 
-# ==================== Entity invariants & state machine (SRS 3.5) ====================
-
 def test_appointment_state_machine_valid_and_illegal_transitions(app):
     with app.app_context():
         data = create_clinic()
@@ -86,9 +84,13 @@ def test_appointment_overlaps_uses_half_open_intervals(app):
     with app.app_context():
         data = create_clinic()
         first = create_request(data["patient"], data["doctor"])
-        first.confirm(scheduled_at=slot(10), admin_id=data["admin"].id, duration_minutes=30)
+        first.confirm(
+            scheduled_at=slot(10), admin_id=data["admin"].id, duration_minutes=30
+        )
         second = create_request(data["patient"], data["doctor"])
-        second.confirm(scheduled_at=slot(10, 30), admin_id=data["admin"].id, duration_minutes=30)
+        second.confirm(
+            scheduled_at=slot(10, 30), admin_id=data["admin"].id, duration_minutes=30
+        )
 
         assert not first.overlaps(second)
         assert not first.overlaps_interval(slot(9, 30), slot(10))
@@ -119,8 +121,6 @@ def test_working_hours_contains_slot_boundaries():
     )
 
 
-# ==================== FR4: Browse specialties & doctors ====================
-
 def test_get_specialties_returns_only_active_ordered(app):
     with app.app_context():
         create_specialty("Pediatrics")
@@ -142,7 +142,8 @@ def test_get_doctors_filters_and_excludes_inactive_accounts_and_specialties(app)
 
         service = make_service()
         assert {d.user_id for d in service.get_doctors()} == {
-            visible.user_id, derm_doc.user_id
+            visible.user_id,
+            derm_doc.user_id,
         }
         assert [d.user_id for d in service.get_doctors(cardio.id)] == [visible.user_id]
         assert service.get_doctors(derm.id)[0].specialty_id == derm.id
@@ -173,11 +174,10 @@ def test_get_directory_computes_next_available_day(app):
         service = make_service()
 
         directory = service.get_directory()
-        # NOW is Friday 08:00; first shift starts 09:00 today (2026-12-04).
+
         assert directory["next_available"][data["doctor"].user_id] == NOW.date()
         assert directory["next_available"][no_hours_doc.user_id] is None
 
-        # Book every slot today -> next available moves to Monday 2026-12-07.
         patient = data["patient"]
         for hour in (9, 10, 11):
             for minute in (0, 30):
@@ -191,8 +191,6 @@ def test_get_directory_computes_next_available_day(app):
         directory = service.get_directory()
         assert directory["next_available"][data["doctor"].user_id] == MONDAY
 
-
-# ==================== FR5: Request appointment ====================
 
 def test_create_request_saves_requested_and_notifies_admin_and_doctor(app):
     with app.app_context():
@@ -209,14 +207,18 @@ def test_create_request_saves_requested_and_notifies_admin_and_doctor(app):
         assert appt.reason == "Chest tightness"
 
         notifications = db.session.execute(db.select(Notification)).scalars().all()
-        # SDD Fig 4.3 postcondition: 1 appointment row + 2 notification rows.
+
         assert len(notifications) == 2
         recipients = {n.user_id for n in notifications}
         assert recipients == {data["admin"].id, data["doctor"].user_id}
 
-        audits = db.session.execute(
-            db.select(AuditLog).where(AuditLog.action == "appointment_requested")
-        ).scalars().all()
+        audits = (
+            db.session.execute(
+                db.select(AuditLog).where(AuditLog.action == "appointment_requested")
+            )
+            .scalars()
+            .all()
+        )
         assert len(audits) == 1 and audits[0].entity_id == appt.id
 
 
@@ -230,9 +232,10 @@ def test_create_request_notifies_every_active_admin(app):
         make_service().create_request(
             patient_id=data["patient"].id, doctor_id=data["doctor"].user_id
         )
-        assert db.session.execute(
-            db.select(db.func.count(Notification.id))
-        ).scalar_one() == 3  # 2 active admins + 1 doctor
+        assert (
+            db.session.execute(db.select(db.func.count(Notification.id))).scalar_one()
+            == 3
+        )
 
 
 def test_create_request_reason_validation(app):
@@ -240,7 +243,9 @@ def test_create_request_reason_validation(app):
         data = create_clinic()
         service = make_service()
         appt = service.create_request(
-            patient_id=data["patient"].id, doctor_id=data["doctor"].user_id, reason="   "
+            patient_id=data["patient"].id,
+            doctor_id=data["doctor"].user_id,
+            reason="   ",
         )
         assert appt.reason is None
 
@@ -267,9 +272,10 @@ def test_create_request_rejects_duplicate_open_request_with_existing_id(app):
         assert exc_info.value.existing_id == first.id
         assert f"#{first.id}" in str(exc_info.value)
 
-        # Rollback integrity: still 1 appointment and 2 notifications.
         assert db.session.execute(db.select(Appointment)).scalars().all().__len__() == 1
-        assert db.session.execute(db.select(Notification)).scalars().all().__len__() == 2
+        assert (
+            db.session.execute(db.select(Notification)).scalars().all().__len__() == 2
+        )
 
 
 def test_create_request_allowed_for_other_pairs_or_after_not_requested(app):
@@ -289,7 +295,6 @@ def test_create_request_allowed_for_other_pairs_or_after_not_requested(app):
             patient_id=other_patient.id, doctor_id=data["doctor"].user_id
         )
 
-        # UC5-E1 blocks a *pending request*, not a scheduled or cancelled visit.
         service.schedule(
             request_id=first.id, scheduled_at=slot(9), admin_id=data["admin"].id
         )
@@ -325,8 +330,6 @@ def test_create_request_rejects_invalid_actors_and_doctors(app):
             service.create_request(patient_id=pat_id, doctor_id=inactive_doc.user_id)
 
 
-# ==================== FR6: Scheduling, working hours & conflicts ====================
-
 def test_schedule_confirms_without_doctor_approval_and_notifies_both(app):
     with app.app_context():
         data = create_clinic()
@@ -348,12 +351,18 @@ def test_schedule_confirms_without_doctor_approval_and_notifies_both(app):
 
         notes = db.session.execute(db.select(Notification)).scalars().all()
         assert len(notes) == 2
-        assert {n.user_id for n in notes} == {data["patient"].id, data["doctor"].user_id}
-        assert db.session.execute(
-            db.select(db.func.count(AuditLog.id)).where(
-                AuditLog.action == "appointment_scheduled"
-            )
-        ).scalar_one() == 1
+        assert {n.user_id for n in notes} == {
+            data["patient"].id,
+            data["doctor"].user_id,
+        }
+        assert (
+            db.session.execute(
+                db.select(db.func.count(AuditLog.id)).where(
+                    AuditLog.action == "appointment_scheduled"
+                )
+            ).scalar_one()
+            == 1
+        )
 
 
 @pytest.mark.parametrize(
@@ -388,9 +397,10 @@ def test_schedule_rejects_overlapping_slots_and_rolls_back(app, hour, minute):
         refreshed = db.session.get(Appointment, second.id)
         assert refreshed.status == "Requested"
         assert refreshed.scheduled_at is None
-        assert db.session.execute(
-            db.select(db.func.count(Notification.id))
-        ).scalar_one() == 0
+        assert (
+            db.session.execute(db.select(db.func.count(Notification.id))).scalar_one()
+            == 0
+        )
 
 
 def test_schedule_allows_adjacent_slots_and_cancelled_slot_reuse(app):
@@ -401,24 +411,32 @@ def test_schedule_allows_adjacent_slots_and_cancelled_slot_reuse(app):
         p3 = create_user(ROLE_PATIENT)
         db.session.commit()
 
-        a1 = service.create_request(patient_id=data["patient"].id, doctor_id=data["doctor"].user_id)
+        a1 = service.create_request(
+            patient_id=data["patient"].id, doctor_id=data["doctor"].user_id
+        )
         a2 = service.create_request(patient_id=p2.id, doctor_id=data["doctor"].user_id)
-        service.schedule(request_id=a1.id, scheduled_at=slot(10), admin_id=data["admin"].id)
-        service.schedule(request_id=a2.id, scheduled_at=slot(10, 30), admin_id=data["admin"].id)
+        service.schedule(
+            request_id=a1.id, scheduled_at=slot(10), admin_id=data["admin"].id
+        )
+        service.schedule(
+            request_id=a2.id, scheduled_at=slot(10, 30), admin_id=data["admin"].id
+        )
 
         a1.cancel()
         db.session.commit()
         a3 = service.create_request(patient_id=p3.id, doctor_id=data["doctor"].user_id)
-        service.schedule(request_id=a3.id, scheduled_at=slot(10), admin_id=data["admin"].id)
+        service.schedule(
+            request_id=a3.id, scheduled_at=slot(10), admin_id=data["admin"].id
+        )
         assert a3.status == "Confirmed"
 
 
 @pytest.mark.parametrize(
     "when",
     [
-        datetime(2026, 12, 7, 8, 30),   # قبل بداية الدوام
-        datetime(2026, 12, 7, 11, 45),  # ينتهي بعد نهاية الدوام 12:00
-        datetime(2026, 12, 6, 10, 0),   # الأحد إجازة (working_days = 0..4)
+        datetime(2026, 12, 7, 8, 30),
+        datetime(2026, 12, 7, 11, 45),
+        datetime(2026, 12, 6, 10, 0),
     ],
 )
 def test_schedule_rejects_outside_working_hours(app, when):
@@ -444,7 +462,9 @@ def test_schedule_rejects_past_or_invalid_datetime_and_bad_duration(app):
         )
         with pytest.raises(ValidationError, match="past"):
             service.schedule(
-                request_id=appt.id, scheduled_at=NOW - timedelta(minutes=1), admin_id=data["admin"].id
+                request_id=appt.id,
+                scheduled_at=NOW - timedelta(minutes=1),
+                admin_id=data["admin"].id,
             )
         with pytest.raises(ValidationError):
             service.schedule(
@@ -452,6 +472,7 @@ def test_schedule_rejects_past_or_invalid_datetime_and_bad_duration(app):
             )
 
         from src.models.entities.user import Doctor
+
         doctor_row = db.session.get(Doctor, data["doctor"].user_id)
         doctor_row.consultation_minutes = -5
         db.session.commit()
@@ -468,11 +489,13 @@ def test_schedule_normalizes_aware_datetime_and_seconds(app):
         appt = service.create_request(
             patient_id=data["patient"].id, doctor_id=data["doctor"].user_id
         )
-        aware = datetime(2026, 12, 7, 12, 0, 45, 123, tzinfo=timezone(timedelta(hours=2)))
+        aware = datetime(
+            2026, 12, 7, 12, 0, 45, 123, tzinfo=timezone(timedelta(hours=2))
+        )
         service.schedule(
             request_id=appt.id, scheduled_at=aware, admin_id=data["admin"].id
         )
-        assert appt.scheduled_at == slot(10, 0)  # 12:00+02:00 == 10:00 UTC
+        assert appt.scheduled_at == slot(10, 0)
 
 
 def test_schedule_rejects_non_requested_missing_records_and_non_admin(app):
@@ -486,17 +509,27 @@ def test_schedule_rejects_non_requested_missing_records_and_non_admin(app):
         )
 
         with pytest.raises(NotFound):
-            service.schedule(request_id=99999, scheduled_at=slot(9), admin_id=data["admin"].id)
+            service.schedule(
+                request_id=99999, scheduled_at=slot(9), admin_id=data["admin"].id
+            )
         with pytest.raises(AccessDenied):
-            service.schedule(request_id=appt.id, scheduled_at=slot(9), admin_id=data["patient"].id)
+            service.schedule(
+                request_id=appt.id, scheduled_at=slot(9), admin_id=data["patient"].id
+            )
         with pytest.raises(AccessDenied):
-            service.schedule(request_id=appt.id, scheduled_at=slot(9), admin_id=inactive_admin.id)
+            service.schedule(
+                request_id=appt.id, scheduled_at=slot(9), admin_id=inactive_admin.id
+            )
         with pytest.raises(NotFound):
             service.schedule(request_id=appt.id, scheduled_at=slot(9), admin_id=99999)
 
-        service.schedule(request_id=appt.id, scheduled_at=slot(9), admin_id=data["admin"].id)
+        service.schedule(
+            request_id=appt.id, scheduled_at=slot(9), admin_id=data["admin"].id
+        )
         with pytest.raises(IllegalTransition):
-            service.schedule(request_id=appt.id, scheduled_at=slot(10), admin_id=data["admin"].id)
+            service.schedule(
+                request_id=appt.id, scheduled_at=slot(10), admin_id=data["admin"].id
+            )
 
 
 def test_available_slots_and_day_view_skip_booked_and_past(app):
@@ -506,7 +539,9 @@ def test_available_slots_and_day_view_skip_booked_and_past(app):
         appt = service.create_request(
             patient_id=data["patient"].id, doctor_id=data["doctor"].user_id
         )
-        service.schedule(request_id=appt.id, scheduled_at=slot(10), admin_id=data["admin"].id)
+        service.schedule(
+            request_id=appt.id, scheduled_at=slot(10), admin_id=data["admin"].id
+        )
 
         expected = [slot(9), slot(9, 30), slot(10, 30), slot(11), slot(11, 30)]
         assert service.available_slots(data["doctor"].user_id, MONDAY) == expected
@@ -519,7 +554,9 @@ def test_available_slots_and_day_view_skip_booked_and_past(app):
 
         midday_service = SchedulingService(clock=lambda: slot(10, 5))
         assert midday_service.available_slots(data["doctor"].user_id, MONDAY) == [
-            slot(10, 30), slot(11), slot(11, 30)
+            slot(10, 30),
+            slot(11),
+            slot(11, 30),
         ]
 
         with pytest.raises(ValidationError):
@@ -529,8 +566,6 @@ def test_available_slots_and_day_view_skip_booked_and_past(app):
         with pytest.raises(ValidationError):
             service.get_doctor_day_view(data["doctor"].user_id, "bad")
 
-
-# ==================== Concurrency (G1 / NFR4) ====================
 
 def _file_app(db_path):
     class FileTestConfig(TestConfig):
@@ -582,9 +617,7 @@ def test_concurrent_schedule_same_slot_only_one_wins(tmp_path):
 
     assert sorted(outcomes) == ["confirmed", "conflict"]
     with file_app.app_context():
-        statuses = [
-            db.session.get(Appointment, rid).status for rid in ids
-        ]
+        statuses = [db.session.get(Appointment, rid).status for rid in ids]
         assert sorted(statuses) == ["Confirmed", "Requested"]
         db.session.remove()
         db.drop_all()
@@ -624,14 +657,13 @@ def test_concurrent_duplicate_request_only_one_created(tmp_path):
 
     assert sorted(outcomes) == ["created", "duplicate"]
     with file_app.app_context():
-        assert db.session.execute(
-            db.select(db.func.count(Appointment.id))
-        ).scalar_one() == 1
+        assert (
+            db.session.execute(db.select(db.func.count(Appointment.id))).scalar_one()
+            == 1
+        )
         db.session.remove()
         db.drop_all()
 
-
-# ==================== FR7: Partitioning & data isolation ====================
 
 def test_patient_and_doctor_appointments_partition_sort_and_isolate(app):
     with app.app_context():
@@ -646,13 +678,21 @@ def test_patient_and_doctor_appointments_partition_sort_and_isolate(app):
         pending_new.requested_at = NOW - timedelta(days=1)
 
         upcoming_late = create_request(data["patient"], data["doctor"])
-        upcoming_late.confirm(scheduled_at=slot(11, day=MONDAY + timedelta(days=1)), admin_id=data["admin"].id, duration_minutes=30)
+        upcoming_late.confirm(
+            scheduled_at=slot(11, day=MONDAY + timedelta(days=1)),
+            admin_id=data["admin"].id,
+            duration_minutes=30,
+        )
         upcoming_early = create_request(data["patient"], data["doctor"])
-        upcoming_early.confirm(scheduled_at=slot(9), admin_id=data["admin"].id, duration_minutes=30)
+        upcoming_early.confirm(
+            scheduled_at=slot(9), admin_id=data["admin"].id, duration_minutes=30
+        )
 
         past_appt = create_request(data["patient"], data["doctor"])
         past_appt.confirm(
-            scheduled_at=datetime(2026, 12, 2, 9), admin_id=data["admin"].id, duration_minutes=30
+            scheduled_at=datetime(2026, 12, 2, 9),
+            admin_id=data["admin"].id,
+            duration_minutes=30,
         )
         past_appt.mark_completed()
 
@@ -661,13 +701,19 @@ def test_patient_and_doctor_appointments_partition_sort_and_isolate(app):
 
         p_view = service.get_patient_appointments(data["patient"].id)
         assert [a.id for a in p_view["pending"]] == [pending_old.id, pending_new.id]
-        assert [a.id for a in p_view["upcoming"]] == [upcoming_early.id, upcoming_late.id]
+        assert [a.id for a in p_view["upcoming"]] == [
+            upcoming_early.id,
+            upcoming_late.id,
+        ]
         assert [a.id for a in p_view["past"]] == [past_appt.id]
         assert len(p_view["all"]) == 5
 
         d_view = service.get_doctor_appointments(data["doctor"].user_id)
         assert {a.id for a in d_view["all"]} == {
-            pending_old.id, upcoming_early.id, upcoming_late.id, past_appt.id
+            pending_old.id,
+            upcoming_early.id,
+            upcoming_late.id,
+            past_appt.id,
         }
 
         with pytest.raises(NotFound):
@@ -680,11 +726,11 @@ def test_patient_and_doctor_appointments_partition_sort_and_isolate(app):
             service.get_doctor_appointments(99999)
 
 
-# ==================== FR10: Admin follow-up display (Person 4 integration) ====================
-
 def test_open_follow_ups_empty_when_clinical_model_not_merged(app, monkeypatch):
     with app.app_context():
-        monkeypatch.delattr("src.models.entities.clinical.FollowUpRequest", raising=False)
+        monkeypatch.delattr(
+            "src.models.entities.clinical.FollowUpRequest", raising=False
+        )
         assert make_service().get_open_follow_ups() == []
 
 
@@ -704,13 +750,13 @@ def test_open_follow_ups_filters_closed_and_maps_display_rows(app, monkeypatch):
             status = db.Column(db.String(20), nullable=False)
             appointment = db.relationship("Appointment")
 
-        monkeypatch.setattr("src.models.entities.clinical.FollowUpRequest", _FollowUpStub, raising=False)
+        monkeypatch.setattr(
+            "src.models.entities.clinical.FollowUpRequest", _FollowUpStub, raising=False
+        )
         db.create_all()
         for state in ("Pending", "Open", "Scheduled", "Cancelled"):
             db.session.add(
-                _FollowUpStub(
-                    appointment_id=appt.id, interval_days=14, status=state
-                )
+                _FollowUpStub(appointment_id=appt.id, interval_days=14, status=state)
             )
         db.session.commit()
 
@@ -721,7 +767,6 @@ def test_open_follow_ups_filters_closed_and_maps_display_rows(app, monkeypatch):
         assert rows[0]["doctor_name"] == data["doctor"].user.name
         assert rows[0]["interval_days"] == 14
 
-        # أيضاً لا ينكسر المحوّل لو لم يعرّف الشخص الرابع علاقة appointment.
         class _BareItem:
             appointment_id = appt.id
             interval_days = None
@@ -730,8 +775,6 @@ def test_open_follow_ups_filters_closed_and_maps_display_rows(app, monkeypatch):
         bare_row = _follow_up_rows([_BareItem()])[0]
         assert bare_row["patient_name"] is None
 
-
-# ==================== Notifications, error translation & AccessGuard contract ====================
 
 def test_notifications_owner_scoped_read_and_unread_count(app):
     with app.app_context():
@@ -754,9 +797,7 @@ def test_notifications_owner_scoped_read_and_unread_count(app):
         assert service.unread_count(doc_id) == 0
         assert service.list_notifications(doc_id, unread_only=True) == []
 
-        service.create_request(
-            patient_id=other.id, doctor_id=doc_id, reason="Second"
-        )
+        service.create_request(patient_id=other.id, doctor_id=doc_id, reason="Second")
         assert service.mark_all_notifications_read(user_id=doc_id) == 1
         assert service.unread_count(doc_id) == 0
 
@@ -801,15 +842,21 @@ def test_access_guard_contract_with_appointment_rows(app, client):
         assert not AccessGuard.doctor_can_access_patient(
             unrelated.user, data["patient"].id
         )
-        assert not AccessGuard.doctor_can_access_patient(data["admin"], data["patient"].id)
+        assert not AccessGuard.doctor_can_access_patient(
+            data["admin"], data["patient"].id
+        )
 
         AccessGuard.require_doctor_patient_access(doctor_user, data["patient"].id)
         with pytest.raises(Forbidden):
-            AccessGuard.require_doctor_patient_access(unrelated.user, data["patient"].id)
+            AccessGuard.require_doctor_patient_access(
+                unrelated.user, data["patient"].id
+            )
 
         actions = set(
             db.session.execute(
-                db.select(AuditLog.action).where(AuditLog.entity_id == data["patient"].id)
+                db.select(AuditLog.action).where(
+                    AuditLog.entity_id == data["patient"].id
+                )
             ).scalars()
         )
         assert {"patient_history_opened", "patient_history_denied"} <= actions

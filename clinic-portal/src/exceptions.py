@@ -15,12 +15,10 @@ class Conflict(ApplicationError):
 
 
 class SlotConflict(Conflict):
-    """الفترة المطلوبة تتعارض مع موعد آخر على جدول الدكتور (FR6 / NFR4)."""
+    pass
 
 
 class DuplicateRequest(Conflict):
-    """يوجد طلب حجز مفتوح بالفعل لنفس المريض مع نفس الدكتور (UC5-E1)."""
-
     def __init__(
         self,
         message: str = "An open request with this doctor already exists.",
@@ -32,7 +30,7 @@ class DuplicateRequest(Conflict):
 
 
 class IllegalTransition(Conflict):
-    """انتقال غير مسموح به في دورة حياة الموعد (SRS 3.5)."""
+    pass
 
 
 class ValidationError(ApplicationError):

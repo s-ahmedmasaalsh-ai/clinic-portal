@@ -20,7 +20,6 @@ from tests.fixtures.scheduling import (
     login,
 )
 
-
 PROTECTED_GETS = [
     "/appointments/book",
     "/patient/appointments",
@@ -40,8 +39,6 @@ def clinic(app):
     with app.app_context():
         return create_clinic()
 
-
-# ==================== Authentication & role matrix (NFR1) ====================
 
 @pytest.mark.parametrize("path", PROTECTED_GETS)
 def test_anonymous_users_redirected_to_login(client, path):
@@ -74,6 +71,7 @@ def test_role_matrix_denies_cross_role_pages(client, app, clinic, role_key, path
     with app.app_context():
         if role_key == "doctor":
             from src.models.entities.user import User
+
             email = db.session.get(User, clinic["doctor"].user_id).email
         else:
             email = clinic[role_key].email
@@ -92,8 +90,6 @@ def test_seeded_clinic_test_email_can_log_in(client, app):
         page = client.get("/dashboard")
         assert patient.name.encode() in page.data
 
-
-# ==================== FR4 & FR5 routes ====================
 
 def test_book_page_lists_doctors_filters_specialty_and_empty_state(client, app, clinic):
     with app.app_context():
@@ -118,11 +114,13 @@ def test_book_page_lists_doctors_filters_specialty_and_empty_state(client, app, 
     assert b"No doctors available" in empty.data
 
     assert client.get("/appointments/book?specialty_id=99999").status_code == 404
-    # Invalid specialty query string is ignored gracefully as "all".
+
     assert client.get("/appointments/book?specialty_id=abc").status_code == 200
 
 
-def test_request_appointment_success_duplicate_validation_and_no_spoofing(client, app, clinic):
+def test_request_appointment_success_duplicate_validation_and_no_spoofing(
+    client, app, clinic
+):
     with app.app_context():
         other_patient = create_user(ROLE_PATIENT, name="Victim Patient")
         db.session.commit()
@@ -135,7 +133,7 @@ def test_request_appointment_success_duplicate_validation_and_no_spoofing(client
         "/appointments/request",
         data={
             "doctor_id": doctor_id,
-            "patient_id": other_patient_id,  # محاولة تزوير المريض يجب تجاهلها
+            "patient_id": other_patient_id,
             "reason": "Palpitations",
         },
     )
@@ -145,7 +143,7 @@ def test_request_appointment_success_duplicate_validation_and_no_spoofing(client
     duplicate = client.post("/appointments/request", data={"doctor_id": doctor_id})
     assert duplicate.status_code == 409
     assert b"pending request (#1)" in duplicate.data
-    assert b"Palpitations" not in duplicate.data  # لم يُحفظ الطلب المكرر
+    assert b"Palpitations" not in duplicate.data
 
     missing_doctor = client.post("/appointments/request", data={"reason": "x"})
     assert missing_doctor.status_code == 422
@@ -161,12 +159,12 @@ def test_request_appointment_success_duplicate_validation_and_no_spoofing(client
     with app.app_context():
         saved = db.session.execute(db.select(Appointment)).scalars().all()
         assert len(saved) == 1
-        assert saved[0].patient_id == patient_id  # هوية الجلسة وليس الفورم
+        assert saved[0].patient_id == patient_id
 
 
-# ==================== FR6 & FR10 routes ====================
-
-def test_admin_schedule_page_shows_queue_calendar_and_followup_empty_state(client, app, clinic):
+def test_admin_schedule_page_shows_queue_calendar_and_followup_empty_state(
+    client, app, clinic
+):
     with app.app_context():
         create_request(clinic["patient"], clinic["doctor"], reason="Needs ECG")
         db.session.commit()
@@ -185,7 +183,9 @@ def test_admin_schedule_page_shows_queue_calendar_and_followup_empty_state(clien
     assert client.get("/admin/schedule?date=not-a-date").status_code == 400
 
 
-def test_schedule_route_success_then_conflict_then_working_hours_then_illegal(client, app, clinic):
+def test_schedule_route_success_then_conflict_then_working_hours_then_illegal(
+    client, app, clinic
+):
     with app.app_context():
         second_patient = create_user(ROLE_PATIENT)
         r1 = create_request(clinic["patient"], clinic["doctor"])
@@ -251,32 +251,47 @@ def test_slots_api_permissions_and_payload(client, app, clinic):
         )
         db.session.commit()
         from src.models.entities.user import User
+
         doctor_email = db.session.get(User, clinic["doctor"].user_id).email
         doc_id = clinic["doctor"].user_id
         other_doc_id = other_doc.user_id
 
     login(client, clinic["admin"])
-    res = client.get(f"/appointments/api/slots?doctor_id={doc_id}&date={MONDAY.isoformat()}")
+    res = client.get(
+        f"/appointments/api/slots?doctor_id={doc_id}&date={MONDAY.isoformat()}"
+    )
     assert res.status_code == 200
     payload = res.get_json()
     assert payload["slots"] == ["09:00", "09:30", "10:30", "11:00", "11:30"] or [
         s[-5:] for s in payload["slots"]
     ] == ["09:00", "09:30", "10:30", "11:00", "11:30"]
     assert client.get("/appointments/api/slots").status_code == 400
-    assert client.get(f"/appointments/api/slots?doctor_id={doc_id}&date=bad").status_code == 400
-    assert client.get(f"/appointments/api/slots?doctor_id=99999&date={MONDAY.isoformat()}").status_code == 404
+    assert (
+        client.get(f"/appointments/api/slots?doctor_id={doc_id}&date=bad").status_code
+        == 400
+    )
+    assert (
+        client.get(
+            f"/appointments/api/slots?doctor_id=99999&date={MONDAY.isoformat()}"
+        ).status_code
+        == 404
+    )
 
     client.post("/auth/logout")
     login(client, doctor_email)
-    assert client.get(
-        f"/appointments/api/slots?doctor_id={doc_id}&date={MONDAY.isoformat()}"
-    ).status_code == 200
-    assert client.get(
-        f"/appointments/api/slots?doctor_id={other_doc_id}&date={MONDAY.isoformat()}"
-    ).status_code == 403
+    assert (
+        client.get(
+            f"/appointments/api/slots?doctor_id={doc_id}&date={MONDAY.isoformat()}"
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(
+            f"/appointments/api/slots?doctor_id={other_doc_id}&date={MONDAY.isoformat()}"
+        ).status_code
+        == 403
+    )
 
-
-# ==================== FR7 routes & clinical link gating ====================
 
 def test_patient_and_doctor_views_empty_populated_and_isolated(client, app, clinic):
     with app.app_context():
@@ -284,6 +299,7 @@ def test_patient_and_doctor_views_empty_populated_and_isolated(client, app, clin
         create_request(stranger, clinic["doctor"], reason="ConfidentialStrangerReason")
         db.session.commit()
         from src.models.entities.user import User
+
         doctor_email = db.session.get(User, clinic["doctor"].user_id).email
 
     login(client, clinic["patient"])
@@ -310,11 +326,13 @@ def test_patient_and_doctor_views_empty_populated_and_isolated(client, app, clin
     assert doc_page.status_code == 200
     assert b"MyOwnReason" in doc_page.data
     assert b"ConfidentialStrangerReason" not in doc_page.data
-    # موديول clinical غير مسجل بعد -> لا يظهر رابط مكسور.
+
     assert b"/clinical/consultation/" not in doc_page.data
 
 
-def test_doctor_view_shows_consultation_link_only_when_clinical_registered(app, client, clinic):
+def test_doctor_view_shows_consultation_link_only_when_clinical_registered(
+    app, client, clinic
+):
     @app.route("/clinical/consultation/<int:appt_id>", endpoint="clinical.consultation")
     def _stub_consultation(appt_id):
         return f"consult {appt_id}"
@@ -328,14 +346,13 @@ def test_doctor_view_shows_consultation_link_only_when_clinical_registered(app, 
         )
         db.session.commit()
         from src.models.entities.user import User
+
         doctor_email = db.session.get(User, clinic["doctor"].user_id).email
     login(client, doctor_email)
 
     page = client.get("/doctor/appointments")
     assert b"/clinical/consultation/" in page.data
 
-
-# ==================== Notifications & CSRF ====================
 
 def test_notification_routes_mark_read_and_forbid_other_users(client, app, clinic):
     with app.app_context():
@@ -356,11 +373,16 @@ def test_notification_routes_mark_read_and_forbid_other_users(client, app, clini
     unread_page = client.get("/notifications?filter=unread")
     assert b"No notifications to show." in unread_page.data
 
-    # Doctor's notification cannot be marked read by Admin.
     with app.app_context():
-        doc_note = db.session.execute(
-            db.select(Notification).where(Notification.user_id == clinic["doctor"].user_id)
-        ).scalars().first()
+        doc_note = (
+            db.session.execute(
+                db.select(Notification).where(
+                    Notification.user_id == clinic["doctor"].user_id
+                )
+            )
+            .scalars()
+            .first()
+        )
         doc_note_id = doc_note.id
     assert client.post(f"/notifications/{doc_note_id}/read").status_code == 404
 
@@ -370,7 +392,9 @@ def test_notification_routes_mark_read_and_forbid_other_users(client, app, clini
             patient_id=extra_patient.id, doctor_id=clinic["doctor"].user_id
         )
     assert client.post("/notifications/read-all").status_code == 302
-    assert b"No notifications to show." in client.get("/notifications?filter=unread").data
+    assert (
+        b"No notifications to show." in client.get("/notifications?filter=unread").data
+    )
 
 
 def test_csrf_enforced_on_scheduling_posts_when_enabled():
@@ -392,15 +416,21 @@ def test_csrf_enforced_on_scheduling_posts_when_enabled():
         html = csrf_client.get(path).data.decode()
         return re.search(r'name="csrf_token"[^>]*value="([^"]+)"', html).group(1)
 
-    # Tokenless POST is rejected even before login.
-    assert csrf_client.post("/appointments/request", data={"doctor_id": doc_id}).status_code in (302, 400)
+    assert csrf_client.post(
+        "/appointments/request", data={"doctor_id": doc_id}
+    ).status_code in (302, 400)
 
     token = get_token("/auth/login")
     csrf_client.post(
         "/auth/login",
         data={"email": patient_email, "password": PASSWORD, "csrf_token": token},
     )
-    assert csrf_client.post("/appointments/request", data={"doctor_id": doc_id}).status_code == 400
+    assert (
+        csrf_client.post(
+            "/appointments/request", data={"doctor_id": doc_id}
+        ).status_code
+        == 400
+    )
 
     token = get_token("/appointments/book")
     ok = csrf_client.post(
@@ -414,8 +444,6 @@ def test_csrf_enforced_on_scheduling_posts_when_enabled():
 
 
 def test_https_proxy_iframe_login_keeps_session_cookie():
-    """يتأكد إن الكوكي SameSite=None; Secure يشتغل ورا بروكسي HTTPS بدون 400."""
-
     class ProxyConfig(TestConfig):
         WTF_CSRF_ENABLED = True
         BEHIND_PROXY = True
@@ -426,6 +454,7 @@ def test_https_proxy_iframe_login_keeps_session_cookie():
     with proxy_app.app_context():
         db.create_all()
         from tests.fixtures.scheduling import PASSWORD
+
         user = create_user(ROLE_PATIENT, email="proxy@clinic.test")
         db.session.commit()
         email, password = user.email, PASSWORD

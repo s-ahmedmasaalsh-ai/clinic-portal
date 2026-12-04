@@ -1,17 +1,3 @@
-"""
-إضافة حسابات وتخصصات ودكاترة وساعات عمل تجريبية.
-
-التشغيل من root المشروع:
-
-    python -m deployment.seed
-
-مهم:
-- السكريبت لا يمسح قاعدة البيانات.
-- لو الحساب أو التخصص أو ساعات العمل موجودة، لا يكررها.
-- كلمات المرور هنا للتجربة المحلية فقط.
-- الأدوية تعتمد على موديلات الشخص الرابع، لذلك تُضاف بعد دمج شغله.
-"""
-
 from datetime import time
 
 from src import create_app
@@ -28,7 +14,6 @@ from src.models.entities.user import (
 )
 from src.models.repositories.user_repository import UserRepository
 
-
 DEMO_PASSWORD = "DemoPassword123!"
 
 
@@ -42,7 +27,6 @@ def get_or_create_specialty(name):
     specialty = Specialty(name=name, is_active=True)
     db.session.add(specialty)
 
-    # flush يعطي التخصص ID بدون commit منفصل.
     db.session.flush()
     return specialty
 
@@ -73,9 +57,7 @@ def get_or_create_doctor(name, email, specialty, room):
     user = get_or_create_user(name, email, ROLE_DOCTOR)
 
     if user.role != ROLE_DOCTOR:
-        raise ValueError(
-            f"Existing account {email} is not a doctor."
-        )
+        raise ValueError(f"Existing account {email} is not a doctor.")
 
     doctor = db.session.get(Doctor, user.id)
 
@@ -96,12 +78,6 @@ def get_or_create_doctor(name, email, specialty, room):
 
 
 def ensure_working_hours(doctor, weekdays=range(7), start=time(9, 0), end=time(17, 0)):
-    """
-    إضافة ساعات العمل للدكتور بدون تكرار (شخص 3 — FR6).
-
-    نستخدم 09:00–17:00 طوال أيام الأسبوع في البيانات التجريبية حتى يتمكن
-    المعيد من تجربة الجدولة في أي يوم، مع إمكانية تعديلها من قاعدة البيانات.
-    """
     existing = {
         row.weekday
         for row in db.session.execute(
