@@ -567,7 +567,7 @@ def test_concurrent_schedule_same_slot_only_one_wins(tmp_path):
                     request_id=request_id, scheduled_at=slot(10), admin_id=admin_id
                 )
                 result = "confirmed"
-            except SlotConflict:
+            except Conflict:
                 result = "conflict"
             finally:
                 db.session.remove()
@@ -684,13 +684,11 @@ def test_patient_and_doctor_appointments_partition_sort_and_isolate(app):
 
 def test_open_follow_ups_empty_when_clinical_model_not_merged(app, monkeypatch):
     with app.app_context():
-        monkeypatch.setattr(
-            AppointmentRepository, "_follow_up_model", staticmethod(lambda: None)
-        )
+        monkeypatch.delattr("src.models.entities.clinical.FollowUpRequest", raising=False)
         assert make_service().get_open_follow_ups() == []
 
 
-def test_open_follow_ups_filters_closed_and_maps_display_rows(app):
+def test_open_follow_ups_filters_closed_and_maps_display_rows(app, monkeypatch):
     with app.app_context():
         data = create_clinic()
         appt = create_request(data["patient"], data["doctor"])
@@ -706,6 +704,7 @@ def test_open_follow_ups_filters_closed_and_maps_display_rows(app):
             status = db.Column(db.String(20), nullable=False)
             appointment = db.relationship("Appointment")
 
+        monkeypatch.setattr("src.models.entities.clinical.FollowUpRequest", _FollowUpStub, raising=False)
         db.create_all()
         for state in ("Pending", "Open", "Scheduled", "Cancelled"):
             db.session.add(
@@ -770,14 +769,11 @@ def test_database_errors_translate_to_conflict_and_rollback(app, monkeypatch):
             patient_id=data["patient"].id, doctor_id=data["doctor"].user_id
         )
 
-        monkeypatch.setattr(
-            service.appointments,
-            "lock_doctor",
-            lambda _id: (_ for _ in ()).throw(
-                OperationalError("database is locked", {}, Exception())
-            ),
-        )
-        with pytest.raises(Conflict, match="concurrently"):
+        def locked(*_args, **_kwargs):
+            raise OperationalError("database is locked", {}, Exception())
+
+        monkeypatch.setattr(service.repo, "find_overlapping_candidates", locked)
+        with pytest.raises(Conflict, match="busy"):
             service.schedule(
                 request_id=appt.id, scheduled_at=slot(9), admin_id=data["admin"].id
             )
@@ -785,7 +781,7 @@ def test_database_errors_translate_to_conflict_and_rollback(app, monkeypatch):
         def boom(*_args, **_kwargs):
             raise IntegrityError("INSERT", {}, Exception("dup"))
 
-        monkeypatch.setattr(service.appointments, "add_notification", boom)
+        monkeypatch.setattr(service.repo, "add_notification", boom)
         other = create_user(ROLE_PATIENT)
         with pytest.raises(Conflict):
             service.create_request(

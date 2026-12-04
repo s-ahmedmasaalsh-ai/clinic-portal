@@ -127,7 +127,7 @@ def create_request(patient, doctor, *, reason="Checkup", status=None) -> Appoint
         patient_id=patient.id,
         doctor_id=doctor.user_id,
         reason=reason,
-        status=status or AppointmentStatus.REQUESTED.value,
+        status=status or AppointmentStatus.REQUESTED,
     )
     db.session.add(appt)
     db.session.flush()
