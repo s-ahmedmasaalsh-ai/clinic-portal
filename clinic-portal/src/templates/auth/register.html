@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Registration{% endblock %}
+
+{% block content %}
+    <h2>Create a patient account</h2>
+
+    <p>Staff accounts are created by the Admin.</p>
+
+    <form method="post" action="{{ url_for('auth.register') }}">
+        {{ form.hidden_tag() }}
+
+        <div>
+            {{ form.name.label }}
+            {{ form.name() }}
+
+            {% for error in form.name.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.email.label }}
+            {{ form.email() }}
+
+            {% for error in form.email.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.password.label }}
+            {{ form.password() }}
+
+            {% for error in form.password.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.phone.label }}
+            {{ form.phone() }}
+
+            {% for error in form.phone.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.date_of_birth.label }}
+            {{ form.date_of_birth() }}
+
+            {% for error in form.date_of_birth.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        {{ form.submit() }}
+    </form>
+
+    <a href="{{ url_for('auth.login') }}">Back to login</a>
+{% endblock %}
