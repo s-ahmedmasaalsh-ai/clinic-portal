@@ -37,6 +37,11 @@ class Config:
     # CSRF مفعّل تلقائياً بواسطة Flask-WTF.
     WTF_CSRF_ENABLED = True
 
+    # يسمح بدخول حسابات @clinic.test التجريبية محلياً؛ عطّلها في الإنتاج.
+    ALLOW_RESERVED_TLD_EMAILS = (
+        os.getenv("ALLOW_RESERVED_TLD_EMAILS", "true").lower() == "true"
+    )
+
     # بعد خمس محاولات دخول خاطئة يقفل الحساب مؤقتاً.
     MAX_FAILED_LOGIN_ATTEMPTS = 5
     LOGIN_LOCK_MINUTES = 15
