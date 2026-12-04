@@ -90,7 +90,7 @@ class SchedulingService:
             "next_available": next_available,
         }
 
-    def create_request(self, *, patient_id, doctor_id, reason=None):
+    def create_request(self, patient_id, doctor_id, reason=None):
         reason = (reason or "").strip() or None
         if reason and len(reason) > 500:
             raise ValidationError("Reason must be at most 500 characters.")
@@ -180,7 +180,7 @@ class SchedulingService:
 
         return value.replace(second=0, microsecond=0)
 
-    def schedule(self, *, request_id, scheduled_at, admin_id):
+    def schedule(self, request_id, scheduled_at, admin_id):
         start = self._clean_datetime(scheduled_at)
         if start < self.clock():
             raise ValidationError("Cannot schedule an appointment in the past.")
@@ -303,7 +303,7 @@ class SchedulingService:
     def unread_count(self, user_id):
         return self.repo.count_unread(user_id)
 
-    def mark_notification_read(self, *, user_id, notification_id):
+    def mark_notification_read(self, user_id, notification_id):
         note = self.repo.get_notification(notification_id, user_id)
         if note is None:
             raise NotFound("Notification not found.")
@@ -311,7 +311,7 @@ class SchedulingService:
         db.session.commit()
         return note
 
-    def mark_all_notifications_read(self, *, user_id):
+    def mark_all_notifications_read(self, user_id):
         unread = self.repo.list_notifications(user_id, unread_only=True)
         for note in unread:
             note.mark_read()

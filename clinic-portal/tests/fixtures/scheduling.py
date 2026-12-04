@@ -27,15 +27,15 @@ SUNDAY = date(2026, 12, 6)
 _counter = itertools.count(1)
 
 
-def fixed_clock() -> datetime:
+def fixed_clock():
     return NOW
 
 
-def next_id() -> int:
+def next_id():
     return next(_counter)
 
 
-def create_user(role=ROLE_PATIENT, *, name=None, email=None, active=True) -> User:
+def create_user(role=ROLE_PATIENT, name=None, email=None, active=True):
     n = next_id()
     user = User(
         name=name or f"{role.title()} {n}",
@@ -53,7 +53,7 @@ def create_user(role=ROLE_PATIENT, *, name=None, email=None, active=True) -> Use
     return user
 
 
-def create_specialty(name=None, *, active=True) -> Specialty:
+def create_specialty(name=None, active=True):
     n = next_id()
     specialty = Specialty(name=name or f"Specialty {n}", is_active=active)
     db.session.add(specialty)
@@ -63,13 +63,12 @@ def create_specialty(name=None, *, active=True) -> Specialty:
 
 def create_doctor(
     specialty=None,
-    *,
     active=True,
     minutes=30,
     working_days=range(5),
     start=time(9, 0),
     end=time(12, 0),
-) -> Doctor:
+):
     specialty = specialty or create_specialty()
     user = create_user(ROLE_DOCTOR, name=f"Dr. Test {next_id()}", active=active)
     doctor = Doctor(
@@ -94,7 +93,7 @@ def create_doctor(
     return doctor
 
 
-def create_clinic() -> dict:
+def create_clinic():
     admin = create_user(ROLE_ADMIN, name="Admin One")
     specialty = create_specialty("Cardiology")
     doctor = create_doctor(specialty=specialty)
@@ -128,7 +127,7 @@ def create_clinic() -> dict:
     }
 
 
-def create_request(patient, doctor, *, reason="Checkup", status=None) -> Appointment:
+def create_request(patient, doctor, reason="Checkup", status=None):
     appt = Appointment(
         patient_id=patient.id,
         doctor_id=doctor.user_id,

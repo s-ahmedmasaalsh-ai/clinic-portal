@@ -17,7 +17,7 @@
 
 - Seeded `@clinic.test` accounts couldn't log in because WTForms `Email()` rejects `.test` domains in `email-validator` 2.x. Added `PortalEmail` controlled by `ALLOW_RESERVED_TLD_EMAILS` (default `true` for local dev, set `false` in production).
 - Removed the unused duplicate `src/models/repisitories/` folder and fixed `src/forms/__init__.py`.
-- Added migration `c8b1b9eeea4e` (`working_hours`, `appointments`, `notifications`) and idempotent seed for working hours + `patient@clinic.test`.
+- Added migration `c8b1b9eeea4e` (`working_hours`, `appointments`, `notifications`) and seed script you can safely re-run for working hours + `patient@clinic.test`.
 
 ## Testing
 

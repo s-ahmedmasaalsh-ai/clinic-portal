@@ -41,11 +41,11 @@ from tests.fixtures.scheduling import (
 )
 
 
-def make_service() -> SchedulingService:
+def make_service():
     return SchedulingService(clock=fixed_clock)
 
 
-def slot(hour, minute=0, day=MONDAY) -> datetime:
+def slot(hour, minute=0, day=MONDAY):
     return datetime.combine(day, time(hour, minute))
 
 

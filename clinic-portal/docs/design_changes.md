@@ -12,7 +12,7 @@
    One method (`Appointment.overlaps_interval`) checks `start < existing.end_at and existing.scheduled_at < end`. Back-to-back visits (`10:00–10:30` and `10:30–11:00`) are allowed. Cancelled appointments don't block slots.
 
 4. **Locking the doctor row before checking conflicts.**
-   Locking existing overlapping rows isn't enough when the doctor has no appointments yet. So `schedule()` locks the doctor row first inside the transaction, then checks working hours and overlaps, then commits. On MySQL this uses `SELECT ... FOR UPDATE`. SQLite ignores `FOR UPDATE`, so on SQLite `_lock_row()` runs a no-op update on that row to take the write lock first. Both cases are covered by the two-thread tests.
+   Locking existing overlapping rows isn't enough when the doctor has no appointments yet. So `schedule()` locks the doctor row first inside the transaction, then checks working hours and overlaps, then commits. On MySQL this uses `SELECT ... FOR UPDATE`. SQLite ignores `FOR UPDATE`, so on SQLite `lock_doctor()` runs a no-op update on that row to take the write lock first. Both cases are covered by the two-thread tests.
 
 5. **What counts as a duplicate request (UC5-E1).**
    Only an existing `Requested` row for the same patient and doctor blocks a new request. Once it is confirmed, completed, or cancelled, it isn't a pending request anymore.

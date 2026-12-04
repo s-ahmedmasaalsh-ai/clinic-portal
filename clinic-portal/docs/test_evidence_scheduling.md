@@ -11,7 +11,7 @@ PYTHONPATH=. pytest -q --cov=src --cov-report=term-missing
 ## Result
 
 ```text
-67 passed in 7.71s
+67 passed in 7.89s
 TOTAL coverage: 94%   (was 76% on main before my branch; NFR5 minimum is 70%)
 ```
 
@@ -21,11 +21,11 @@ TOTAL coverage: 94%   (was 76% on main before my branch; NFR5 minimum is 70%)
 | `src/forms/appointment_forms.py` | 100% |
 | `src/services/access_guard.py` | 100% |
 | `src/models/entities/appointment.py` | 99% |
-| `src/models/repositories/appointment_repository.py` | 99% |
+| `src/models/repositories/appointment_repository.py` | 98% |
 | `src/services/scheduling_service.py` | 99% |
 | `src/controllers/appointment_controller.py` | 98% |
 
-(The few uncovered lines are the MySQL-only branch of `_lock_row` and rare error handlers.)
+(The few uncovered lines are the MySQL-only branches of `lock_doctor`/`lock_patient` and rare error handlers.)
 
 ## What the tests check
 

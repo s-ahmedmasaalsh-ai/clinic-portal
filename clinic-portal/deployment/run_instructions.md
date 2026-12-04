@@ -1,81 +1,82 @@
-# Running Clinic Portal Locally (Phase 4 Prototype)
+# How to Run Locally
 
-## 1. Prerequisites
+Run all commands from the inner `clinic-portal/` folder.
 
-- Python 3.11+
-- SQLite (bundled with Python) for local development, or MySQL 8 via `DATABASE_URL`
-
-## 2. Install dependencies
-
-From the inner `clinic-portal/` project root:
+## 1. Install packages
 
 ```bash
 python -m venv .venv
-# Linux / macOS
-source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
+```
 
+Activate it first:
+- Windows PowerShell: `.venv\Scripts\Activate.ps1`
+- Linux / macOS: `source .venv/bin/activate`
+
+Then install:
+
+```bash
 pip install -r deployment/requirements.txt
 ```
 
-## 3. Configure environment
+## 2. Create `.env`
 
-```bash
-cp deployment/.env.example .env
-```
+Copy `deployment/.env.example` to `.env` in the project root and change `SECRET_KEY` to any random string.
 
-Edit `.env` and set a random `SECRET_KEY`. The default local database is SQLite:
+Local run uses SQLite by default:
 
 ```env
-SECRET_KEY=change-me-to-a-long-random-string
+SECRET_KEY=put-any-long-random-string-here
 DATABASE_URL=sqlite:///clinic.db
 SESSION_COOKIE_SECURE=false
+ALLOW_RESERVED_TLD_EMAILS=true
 ```
 
-For MySQL 8:
+For MySQL 8, set `DATABASE_URL` instead:
 
 ```env
 DATABASE_URL=mysql+pymysql://clinic_user:password@localhost:3306/clinic_db
 ```
 
-## 4. Apply migrations & load demo data
+## 3. Create tables and demo data
 
 ```bash
 flask --app src.app:app db upgrade
 python -m deployment.seed
 ```
 
-`seed.py` is idempotent (safe to re-run; it never deletes data or duplicates rows).
+You can run `seed.py` more than once. It skips rows that already exist and never deletes data.
 
-### Demo accounts (local development only)
+Demo accounts (all use password `DemoPassword123!`, local testing only):
 
-| Role | Email | Password |
-|---|---|---|
-| Patient | `patient@clinic.test` | `DemoPassword123!` |
-| Admin | `admin@clinic.test` | `DemoPassword123!` |
-| Doctor (Cardiology) | `doctor1@clinic.test` | `DemoPassword123!` |
-| Doctor (Dermatology) | `doctor2@clinic.test` | `DemoPassword123!` |
-| Doctor (Pediatrics) | `doctor3@clinic.test` | `DemoPassword123!` |
-| Pharmacist | `pharmacist@clinic.test` | `DemoPassword123!` |
+| Role | Email |
+|---|---|
+| Patient | `patient@clinic.test` |
+| Admin | `admin@clinic.test` |
+| Doctor - Cardiology (A101) | `doctor1@clinic.test` |
+| Doctor - Dermatology (A102) | `doctor2@clinic.test` |
+| Doctor - Pediatrics (A103) | `doctor3@clinic.test` |
+| Pharmacist | `pharmacist@clinic.test` |
 
-Demo doctors have working hours **09:00–17:00 (all weekdays, 30-minute slots)** so scheduling can be demonstrated on any day.
+All three doctors work 09:00–17:00 every day with 30-minute visits.
 
-## 5. Run the application
+## 4. Start the app
 
 ```bash
 flask --app src.app:app run --debug
 ```
 
-Open http://127.0.0.1:5000 and walk through the scheduling flow:
+Open http://127.0.0.1:5000:
 
-1. Log in as **Patient** → *Book a visit* → choose specialty/doctor → submit request (`Requested`).
-2. Log in as **Admin** → *Schedule queue* → select the pending request → pick a free slot on the calendar (or enter date/time) → *Confirm appointment* (`Confirmed`).
-   - Try booking the same slot again: rejected with **409 SlotConflict**.
-   - Try a time outside 09:00–17:00: rejected with **422 ValidationError**.
-3. Log in as **Doctor** / **Patient** → view confirmed appointments and notifications.
+1. Log in as `patient@clinic.test` → **Book a visit** → Cardiology → request Dr. Ahmed. Request him again to see the duplicate error (409).
+2. Log in as `admin@clinic.test` → **Schedule queue** → pick the request → click a free slot → **Confirm appointment**.
+   - Same time again → 409 "Time already booked".
+   - Before 09:00 or after 17:00 → 422 "outside working hours".
+3. Log in as `doctor1@clinic.test` or back as the patient → check **My appointments** and **Notifications**.
 
-## 6. Run tests and coverage
+## 5. Run tests
 
 ```bash
 PYTHONPATH=. pytest -q --cov=src --cov-report=term-missing
 ```
+
+On Windows PowerShell use `$env:PYTHONPATH="."` first.
