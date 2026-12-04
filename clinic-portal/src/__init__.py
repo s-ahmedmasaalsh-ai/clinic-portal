@@ -38,7 +38,7 @@ def create_app(config_object=Config):
     # تأكد من استيراد كل موديلات الأعضاء قبل تشغيل migrations.
     # بعد استلام ملفاتهم أضيفوا imports صريحة هنا:
     #
-    # from src.models.entities import appointment
+    from src.models.entities import appointment  # noqa: F401  (شخص 3: الجدولة)
     # from src.models.entities import clinical
     # from src.models.entities import pharmacy
     #
