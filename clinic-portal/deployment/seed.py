@@ -1,3 +1,17 @@
+"""
+إضافة حسابات وتخصصات ودكاترة تجريبية.
+
+التشغيل من root المشروع:
+
+    python -m deployment.seed
+
+مهم:
+- السكريبت لا يمسح قاعدة البيانات.
+- لو الحساب أو التخصص موجود، لا يكرره.
+- كلمات المرور هنا للتجربة المحلية فقط.
+- الأدوية تعتمد على موديلات الشخص الرابع، لذلك تُضاف بعد دمج شغله.
+"""
+
 from datetime import time
 
 from src import create_app
@@ -14,6 +28,7 @@ from src.models.entities.user import (
 )
 from src.models.repositories.user_repository import UserRepository
 
+
 DEMO_PASSWORD = "DemoPassword123!"
 
 
@@ -27,6 +42,7 @@ def get_or_create_specialty(name):
     specialty = Specialty(name=name, is_active=True)
     db.session.add(specialty)
 
+    # flush يعطي التخصص ID بدون commit منفصل.
     db.session.flush()
     return specialty
 
@@ -57,7 +73,9 @@ def get_or_create_doctor(name, email, specialty, room):
     user = get_or_create_user(name, email, ROLE_DOCTOR)
 
     if user.role != ROLE_DOCTOR:
-        raise ValueError(f"Existing account {email} is not a doctor.")
+        raise ValueError(
+            f"Existing account {email} is not a doctor."
+        )
 
     doctor = db.session.get(Doctor, user.id)
 
@@ -116,34 +134,13 @@ def main():
             ROLE_PHARMACIST,
         )
 
-        get_or_create_user(
-            "Demo Patient",
-            "patient@clinic.test",
-            ROLE_PATIENT,
-        )
+        get_or_create_user("Demo Patient", "patient@clinic.test", ROLE_PATIENT)
 
-        doctors = [
-            get_or_create_doctor(
-                "Dr. Ahmed",
-                "doctor1@clinic.test",
-                cardiology,
-                "A101",
-            ),
-            get_or_create_doctor(
-                "Dr. Sara",
-                "doctor2@clinic.test",
-                dermatology,
-                "A102",
-            ),
-            get_or_create_doctor(
-                "Dr. Mona",
-                "doctor3@clinic.test",
-                pediatrics,
-                "A103",
-            ),
-        ]
+        doctor1 = get_or_create_doctor("Dr. Ahmed", "doctor1@clinic.test", cardiology, "A101")
+        doctor2 = get_or_create_doctor("Dr. Sara", "doctor2@clinic.test", dermatology, "A102")
+        doctor3 = get_or_create_doctor("Dr. Mona", "doctor3@clinic.test", pediatrics, "A103")
 
-        for doctor in doctors:
+        for doctor in (doctor1, doctor2, doctor3):
             ensure_working_hours(doctor)
 
         db.session.commit()

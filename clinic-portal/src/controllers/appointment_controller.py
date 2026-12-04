@@ -154,7 +154,6 @@ def request_appointment():
             reason=form.reason.data,
         )
     except Conflict as exc:
-
         return _render_booking(form, error=str(exc), status=409)
     except ValidationError as exc:
         return _render_booking(form, error=str(exc), status=422)
@@ -183,7 +182,6 @@ def schedule():
             admin_id=current_user.id,
         )
     except Conflict as exc:
-
         return _render_admin_schedule(form, str(exc), 409)
     except ValidationError as exc:
         return _render_admin_schedule(form, str(exc), 422)

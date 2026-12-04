@@ -21,9 +21,8 @@ class SlotConflict(Conflict):
 class DuplicateRequest(Conflict):
     def __init__(
         self,
-        message: str = "An open request with this doctor already exists.",
-        *,
-        existing_id: int | None = None,
+        message="An open request with this doctor already exists.",
+        existing_id=None,
     ):
         super().__init__(message)
         self.existing_id = existing_id
@@ -39,3 +38,4 @@ class ValidationError(ApplicationError):
 
 class InvalidCredentials(ApplicationError):
     """بيانات الدخول غير صحيحة أو الحساب غير متاح."""
+  

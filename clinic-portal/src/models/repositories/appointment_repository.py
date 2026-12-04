@@ -72,20 +72,28 @@ class AppointmentRepository(BaseRepository):
         return list(db.session.execute(stmt).scalars().all())
 
     @staticmethod
-    def _lock_row(model, pk, column):
-        if db.session.get_bind().dialect.name == "sqlite":
-            pk_column = list(model.__table__.primary_key.columns)[0]
-            db.session.execute(
-                db.update(model).where(pk_column == pk).values({column: column})
-            )
-        else:
-            db.session.get(model, pk, with_for_update=True)
+    def _is_sqlite():
+        return db.session.get_bind().dialect.name == "sqlite"
 
     def lock_doctor(self, doctor_id):
-        self._lock_row(Doctor, doctor_id, Doctor.specialty_id)
+        if self._is_sqlite():
+            db.session.execute(
+                db.update(Doctor)
+                .where(Doctor.user_id == doctor_id)
+                .values(specialty_id=Doctor.specialty_id)
+            )
+        else:
+            db.session.get(Doctor, doctor_id, with_for_update=True)
 
     def lock_patient(self, patient_id):
-        self._lock_row(User, patient_id, User.failed_login_attempts)
+        if self._is_sqlite():
+            db.session.execute(
+                db.update(User)
+                .where(User.id == patient_id)
+                .values(failed_login_attempts=User.failed_login_attempts)
+            )
+        else:
+            db.session.get(User, patient_id, with_for_update=True)
 
     def get_working_hours(self, doctor_id, weekday):
         stmt = db.select(WorkingHours).where(

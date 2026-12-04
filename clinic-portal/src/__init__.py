@@ -50,6 +50,8 @@ def create_app(config_object=Config):
     from src.models.entities import appointment
     # from src.models.entities import clinical
     # from src.models.entities import pharmacy
+    #
+    # لا تتركوها معلقة قبل إنشاء migration شاملة لجداولهم.
 
     from src.controllers.appointment_controller import appointment_bp
     from src.controllers.auth_controller import auth_bp

@@ -30,7 +30,7 @@ PROTECTED_GETS = [
 ]
 
 
-def dt_str(hour, minute=0, day=MONDAY) -> str:
+def dt_str(hour, minute=0, day=MONDAY):
     return datetime.combine(day, time(hour, minute)).strftime("%Y-%m-%dT%H:%M")
 
 
