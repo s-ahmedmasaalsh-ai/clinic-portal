@@ -255,7 +255,7 @@ class SchedulingService:
 
     @staticmethod
     def partition_appointments(appointments, now=None):
-        now = now or datetime.utcnow()
+        now = now or datetime.now()
         pending, upcoming, past = [], [], []
         for appt in appointments:
             if appt.status == AppointmentStatus.REQUESTED:
