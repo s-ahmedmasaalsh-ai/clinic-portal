@@ -1,6 +1,29 @@
+import email_validator
+from flask import current_app
 from flask_wtf import FlaskForm
 from wtforms import DateField, PasswordField, StringField, SubmitField
-from wtforms.validators import DataRequired, Email, Length, Optional
+from wtforms.validators import (
+    DataRequired,
+    Email,
+    Length,
+    Optional,
+    ValidationError as WTFValidationError,
+)
+
+
+class PortalEmail(Email):
+    def __call__(self, form, field):
+        if not current_app.config.get("ALLOW_RESERVED_TLD_EMAILS", False):
+            return super().__call__(form, field)
+        try:
+            email_validator.validate_email(
+                field.data,
+                check_deliverability=False,
+                test_environment=True,
+            )
+        except email_validator.EmailNotValidError as exc:
+            raise WTFValidationError(str(exc)) from exc
+        return None
 
 
 class LoginForm(FlaskForm):
@@ -8,7 +31,7 @@ class LoginForm(FlaskForm):
         "Email",
         validators=[
             DataRequired(),
-            Email(),
+            PortalEmail(),
             Length(max=160),
         ],
     )
@@ -34,7 +57,7 @@ class RegisterForm(FlaskForm):
         "Email",
         validators=[
             DataRequired(),
-            Email(),
+            PortalEmail(),
             Length(max=160),
         ],
     )

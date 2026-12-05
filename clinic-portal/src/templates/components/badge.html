@@ -1,0 +1,16 @@
+{% macro status_badge(status) -%}
+    {%- set tone = {
+        'Requested': 'pending',
+        'Confirmed': 'confirmed',
+        'Rescheduled': 'selected',
+        'Completed': 'completed',
+        'Cancelled': 'cancelled',
+        'New': 'pending',
+        'Pending': 'pending',
+        'Open': 'pending',
+        'Dispensed': 'confirmed',
+        'Partially Dispensed': 'pending',
+        'Unavailable': 'cancelled'
+    }.get(status, 'neutral') -%}
+    <span class="badge badge--{{ tone }}">{{ status }}</span>
+{%- endmacro %}

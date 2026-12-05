@@ -178,6 +178,37 @@ class Doctor(db.Model):
     )
 
 
+    def available_slots(self, day, *, now=None):
+        from datetime import datetime, time, timedelta
+
+        duration = self.consultation_minutes or 30
+        shifts = [
+            shift for shift in self.working_hours
+            if shift.weekday == day.weekday()
+        ]
+        if not shifts:
+            return []
+
+        blocking = [
+            appt for appt in self.appointments
+            if appt.blocks_slot() and appt.scheduled_at.date() == day
+        ]
+        slots = []
+        for shift in shifts:
+            cursor = datetime.combine(day, shift.start_time)
+            shift_end = datetime.combine(day, shift.end_time)
+            while cursor + timedelta(minutes=duration) <= shift_end:
+                slot_end = cursor + timedelta(minutes=duration)
+                in_future = now is None or cursor >= now
+                if in_future and not any(
+                    appt.overlaps_interval(cursor, slot_end)
+                    for appt in blocking
+                ):
+                    slots.append(cursor)
+                cursor += timedelta(minutes=duration)
+        return slots
+
+
 class AuditLog(db.Model):    # نفس فكرة الكاميرا حرفياا بيسجل كل حاجة مهمة بتحصل
     """
     سجل عمليات الأمان.

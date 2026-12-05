@@ -1,10 +1,16 @@
-from flask import Flask, abort, render_template_string
+from flask import Flask, redirect, render_template, url_for
 from flask_login import current_user, login_required
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.config import Config
 from src.extensions import csrf, db, login_manager, migrate
 from src.forms.auth_forms import LogoutForm
-from src.models.entities.user import User
+from src.models.entities.user import (
+    ROLE_ADMIN,
+    ROLE_DOCTOR,
+    ROLE_PATIENT,
+    User,
+)
 
 
 def create_app(config_object=Config):
@@ -12,6 +18,11 @@ def create_app(config_object=Config):
 
     app = Flask(__name__)
     app.config.from_object(config_object)
+
+    if app.config.get("BEHIND_PROXY"):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     # نرفض تشغيل التطبيق بمفتاح جلسة غير مضبوط.
     if not app.config.get("SECRET_KEY"):
@@ -36,28 +47,40 @@ def create_app(config_object=Config):
             return None
 
     # تأكد من استيراد كل موديلات الأعضاء قبل تشغيل migrations.
-    # بعد استلام ملفاتهم أضيفوا imports صريحة هنا:
-    #
-    # from src.models.entities import appointment
+    from src.models.entities import appointment
     # from src.models.entities import clinical
     # from src.models.entities import pharmacy
     #
     # لا تتركوها معلقة قبل إنشاء migration شاملة لجداولهم.
 
+    from src.controllers.appointment_controller import appointment_bp
     from src.controllers.auth_controller import auth_bp
 
     app.register_blueprint(auth_bp)
-
-    # بعد دمج شغل بقية الفريق، سجلوا الـ blueprints هنا:
-    #
-    # app.register_blueprint(appointment_bp)
+    app.register_blueprint(appointment_bp)
     # app.register_blueprint(clinical_bp)
     # app.register_blueprint(pharmacy_bp)
 
+    @app.context_processor
+    def inject_layout_context():
+        unread_count = 0
+        if current_user.is_authenticated:
+            from src.services.scheduling_service import SchedulingService
+
+            try:
+                unread_count = SchedulingService().unread_count(current_user.id)
+            except SQLAlchemyError:
+                db.session.rollback()
+        return {
+            "unread_notifications_count": unread_count,
+            "logout_form": LogoutForm(),
+            "ROLE_ADMIN": ROLE_ADMIN,
+            "ROLE_DOCTOR": ROLE_DOCTOR,
+            "ROLE_PATIENT": ROLE_PATIENT,
+        }
+
     @app.route("/")
     def index():
-        from flask import redirect, url_for
-
         if current_user.is_authenticated:
             return redirect(url_for("dashboard"))
 
@@ -66,34 +89,19 @@ def create_app(config_object=Config):
     @app.route("/dashboard")
     @login_required
     def dashboard():
-        """
-        صفحة مؤقتة للتأكد من عمل الدخول.
-
-        عند دمج المشروع استبدلوها بتوجيه فعلي لكل role.
-        """
-        form = LogoutForm()
-
-        return render_template_string(
-            """
-            <h1>Welcome, {{ user.name }}</h1>
-            <p>Role: {{ user.role }}</p>
-            <p>Temporary dashboard — connect the role-specific page.</p>
-
-            <form method="post" action="{{ url_for('auth.logout') }}">
-                {{ form.hidden_tag() }}
-                {{ form.submit() }}
-            </form>
-            """,
-            user=current_user,
-            form=form,
-        )
+        return render_template("dashboard.html", user=current_user)
 
     @app.errorhandler(403)
     def forbidden(_error):
-        return "Access denied", 403
+        return render_template("errors/403.html"), 403
 
     @app.errorhandler(404)
     def not_found(_error):
-        return "Page not found", 404
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_error(_error):
+        db.session.rollback()
+        return render_template("errors/500.html"), 500
 
     return app

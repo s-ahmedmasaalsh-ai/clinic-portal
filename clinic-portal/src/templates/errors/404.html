@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Page not found · Clinic Portal{% endblock %}
+{% block content %}
+    <section class="card error-card">
+        <h2>404 — Page not found</h2>
+        <p>The page or record you requested does not exist or is no longer available.</p>
+        <a class="btn btn--primary" href="{{ url_for('index') }}">Back to portal</a>
+    </section>
+{% endblock %}

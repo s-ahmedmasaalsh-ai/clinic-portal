@@ -3,27 +3,55 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-
     <title>{% block title %}Clinic Portal{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
 </head>
-
 <body>
-    <header>
-        <h1>Clinic Portal</h1>
+    <header class="app-header">
+        <div class="app-header__inner">
+            <a class="brand" href="{{ url_for('index') }}">Clinic Portal</a>
+
+            <nav class="main-nav" aria-label="Main navigation">
+                {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+                    {% if current_user.role == ROLE_PATIENT %}
+                        <a href="{{ url_for('appointment.book') }}">Book a visit</a>
+                        <a href="{{ url_for('appointment.patient_appointments') }}">My appointments</a>
+                    {% elif current_user.role == ROLE_DOCTOR %}
+                        <a href="{{ url_for('appointment.doctor_appointments') }}">My schedule</a>
+                    {% elif current_user.role == ROLE_ADMIN %}
+                        <a href="{{ url_for('appointment.admin_schedule') }}">Schedule queue</a>
+                    {% endif %}
+                    <a href="{{ url_for('appointment.notifications') }}">
+                        Notifications
+                        {% if unread_notifications_count %}
+                            <span class="badge badge--pending">{{ unread_notifications_count }} unread</span>
+                        {% endif %}
+                    </a>
+                    <form class="inline-form" method="post" action="{{ url_for('auth.logout') }}">
+                        {{ logout_form.hidden_tag() }}
+                        <button type="submit" class="btn btn--ghost">Logout</button>
+                    </form>
+                {% else %}
+                    <a href="{{ url_for('auth.login') }}">Login</a>
+                    <a href="{{ url_for('auth.register') }}">Patient registration</a>
+                {% endif %}
+            </nav>
+        </div>
     </header>
 
-    <!-- رسائل النجاح والأخطاء القادمة من الـ controller -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-            <ul>
+            <ul class="flash-list" role="status">
                 {% for category, message in messages %}
-                    <li class="{{ category }}">{{ message }}</li>
+                    <li class="flash flash--{{ category }}">{{ message }}</li>
                 {% endfor %}
             </ul>
         {% endif %}
     {% endwith %}
 
-    <main>
+    <main class="page-container">
         {% block content %}{% endblock %}
     </main>
 </body>
