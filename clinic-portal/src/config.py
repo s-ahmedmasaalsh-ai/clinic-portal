@@ -27,7 +27,9 @@ class Config:
 
     # حماية الـ session cookie.
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
+
+    BEHIND_PROXY = os.getenv("BEHIND_PROXY", "false").lower() == "true"
 
     # في السيرفر الحقيقي باستخدام HTTPS خليها true في البيئة.
     SESSION_COOKIE_SECURE = (
@@ -36,6 +38,10 @@ class Config:
 
     # CSRF مفعّل تلقائياً بواسطة Flask-WTF.
     WTF_CSRF_ENABLED = True
+
+    ALLOW_RESERVED_TLD_EMAILS = (
+        os.getenv("ALLOW_RESERVED_TLD_EMAILS", "true").lower() == "true"
+    )
 
     # بعد خمس محاولات دخول خاطئة يقفل الحساب مؤقتاً.
     MAX_FAILED_LOGIN_ATTEMPTS = 5

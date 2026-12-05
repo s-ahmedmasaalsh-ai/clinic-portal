@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Welcome, {{ user.name }}</h2>
+        <p>Role: <strong>{{ user.role }}</strong></p>
+    </section>
+
+    <div class="card-grid">
+        {% if user.role == ROLE_PATIENT %}
+            <article class="card">
+                <h3>Book a visit</h3>
+                <p>Browse specialties and doctors, then send an appointment request.</p>
+                <a class="btn btn--primary" href="{{ url_for('appointment.book') }}">Browse doctors</a>
+            </article>
+            <article class="card">
+                <h3>My appointments</h3>
+                <p>Track pending requests and view confirmed upcoming visits.</p>
+                <a class="btn" href="{{ url_for('appointment.patient_appointments') }}">View appointments</a>
+            </article>
+        {% elif user.role == ROLE_DOCTOR %}
+            <article class="card">
+                <h3>My schedule</h3>
+                <p>Review upcoming and past appointments and your daily calendar.</p>
+                <a class="btn btn--primary" href="{{ url_for('appointment.doctor_appointments') }}">Open schedule</a>
+            </article>
+        {% elif user.role == ROLE_ADMIN %}
+            <article class="card">
+                <h3>Schedule queue</h3>
+                <p>Place patient requests and doctor follow-ups on the doctor's calendar.</p>
+                <a class="btn btn--primary" href="{{ url_for('appointment.admin_schedule') }}">Open queue &amp; calendar</a>
+            </article>
+        {% else %}
+            <article class="card">
+                <h3>Staff workspace</h3>
+                <p>Your module pages will appear here once merged by the team.</p>
+            </article>
+        {% endif %}
+
+        <article class="card">
+            <h3>Notifications</h3>
+            <p>{{ unread_notifications_count }} unread notification(s).</p>
+            <a class="btn" href="{{ url_for('appointment.notifications') }}">Open notifications</a>
+        </article>
+    </div>
+{% endblock %}
