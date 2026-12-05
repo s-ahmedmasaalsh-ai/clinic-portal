@@ -27,7 +27,7 @@ class SchedulingService:
         self.repo = repo or AppointmentRepository()
         self.users = UserRepository()
 
-        self.clock = clock or datetime.utcnow
+        self.clock = clock or datetime.now
 
     def _check_patient(self, patient_id):
         patient = self.users.get_by_id(patient_id)
@@ -176,7 +176,7 @@ class SchedulingService:
         if not isinstance(value, datetime):
             raise ValidationError("A valid date and time is required.")
         if value.tzinfo is not None:
-            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+            value = value.astimezone().replace(tzinfo=None)
 
         return value.replace(second=0, microsecond=0)
 
