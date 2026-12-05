@@ -26,7 +26,7 @@ class SchedulingService:
     def __init__(self, repo=None, clock=None):
         self.repo = repo or AppointmentRepository()
         self.users = UserRepository()
-
+# Timestamps are stored as naive local wall-clock, so the service clock must be local too.
         self.clock = clock or datetime.now
 
     def _check_patient(self, patient_id):
