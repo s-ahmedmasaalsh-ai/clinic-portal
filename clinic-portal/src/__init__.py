@@ -1,5 +1,6 @@
 from flask import Flask, redirect, render_template, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
 from src.controllers.forms.auth_forms import LogoutForm
 from src.config import Config
@@ -9,8 +10,15 @@ from src.models.entities.user import (
     ROLE_ADMIN,
     ROLE_DOCTOR,
     ROLE_PATIENT,
+    ROLE_PHARMACIST,
     User,
 )
+
+
+def _enable_sqlite_foreign_keys(connection, _connection_record):
+    cursor = connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
 
 
 def create_app(config_object=Config):
@@ -35,6 +43,9 @@ def create_app(config_object=Config):
         )
 
     db.init_app(app)
+    with app.app_context():
+        if db.engine.dialect.name == "sqlite":
+            event.listen(db.engine, "connect", _enable_sqlite_foreign_keys)
     migrate.init_app(app, db)
     login_manager.init_app(app)
     csrf.init_app(app)
@@ -52,18 +63,18 @@ def create_app(config_object=Config):
 
     # تأكد من استيراد كل موديلات الأعضاء قبل تشغيل migrations.
     from src.models.entities import appointment
-    # from src.models.entities import clinical
-    # from src.models.entities import pharmacy
-    #
-    # لا تتركوها معلقة قبل إنشاء migration شاملة لجداولهم.
+    from src.models.entities import clinical, pharmacy
 
     from src.controllers.appointment_controller import appointment_bp
     from src.controllers.auth_controller import auth_bp
 
+    from src.controllers.clinical_controller import clinical_bp
+    from src.controllers.pharmacy_controller import pharmacy_bp
+
     app.register_blueprint(auth_bp)
     app.register_blueprint(appointment_bp)
-    # app.register_blueprint(clinical_bp)
-    # app.register_blueprint(pharmacy_bp)
+    app.register_blueprint(clinical_bp)
+    app.register_blueprint(pharmacy_bp)
 
     @app.context_processor
     def inject_layout_context():
@@ -81,6 +92,7 @@ def create_app(config_object=Config):
             "ROLE_ADMIN": ROLE_ADMIN,
             "ROLE_DOCTOR": ROLE_DOCTOR,
             "ROLE_PATIENT": ROLE_PATIENT,
+            "ROLE_PHARMACIST": ROLE_PHARMACIST,
         }
 
     @app.route("/")

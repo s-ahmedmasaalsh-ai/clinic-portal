@@ -1,6 +1,6 @@
 from functools import wraps
 
-from flask import abort, request
+from flask import abort, has_request_context, request
 from flask_login import current_user, login_required
 
 from src.extensions import db
@@ -31,7 +31,7 @@ def _record_access( # تسجيل اي محاولة وصول سواء ناجحة 
         action=action,
         entity=entity,
         entity_id=entity_id,
-        ip_address=request.remote_addr if request else None,
+        ip_address=request.remote_addr if has_request_context() else None,
     )
 
     db.session.commit()
@@ -53,7 +53,7 @@ def require_role(*allowed_roles):# كانه حارس امن علي البيدج
         @wraps(view_function)
         @login_required
         def wrapped(*args, **kwargs):
-            if current_user.role not in allowed_roles:
+            if not current_user.is_active or current_user.role not in allowed_roles:
                 _record_access(
                     user_id=current_user.id,
                     action="role_access_denied",

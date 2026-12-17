@@ -32,6 +32,12 @@
                 <p>Place patient requests and doctor follow-ups on the doctor's calendar.</p>
                 <a class="btn btn--primary" href="{{ url_for('appointment.admin_schedule') }}">Open queue &amp; calendar</a>
             </article>
+        {% elif user.role == ROLE_PHARMACIST %}
+            <article class="card">
+                <h3>Pharmacy</h3>
+                <a class="btn btn--primary" href="{{ url_for('pharmacy.queue') }}">Open queue</a>
+                <a class="btn" href="{{ url_for('pharmacy.inventory') }}">Manage inventory</a>
+            </article>
         {% else %}
             <article class="card">
                 <h3>Staff workspace</h3>

@@ -749,30 +749,14 @@ def test_open_follow_ups_empty_when_clinical_model_not_merged(app, monkeypatch):
         assert make_service().get_open_follow_ups() == []
 
 
-def test_open_follow_ups_filters_closed_and_maps_display_rows(app, monkeypatch):
+def test_open_follow_ups_filters_closed_and_maps_display_rows(app):
+    from src.models.entities.clinical import FollowUpRequest
+
     with app.app_context():
         data = create_clinic()
-        appt = create_request(data["patient"], data["doctor"])
-        db.session.commit()
-
-        class _FollowUpStub(db.Model):
-            __tablename__ = "follow_up_requests"
-            id = db.Column(db.Integer, primary_key=True)
-            appointment_id = db.Column(
-                db.Integer, db.ForeignKey("appointments.appointment_id"), nullable=False
-            )
-            interval_days = db.Column(db.Integer)
-            status = db.Column(db.String(20), nullable=False)
-            appointment = db.relationship("Appointment")
-
-        monkeypatch.setattr(
-            "src.models.entities.clinical.FollowUpRequest", _FollowUpStub, raising=False
-        )
-        db.create_all()
         for state in ("Pending", "Open", "Scheduled", "Cancelled"):
-            db.session.add(
-                _FollowUpStub(appointment_id=appt.id, interval_days=14, status=state)
-            )
+            appt = create_request(data["patient"], data["doctor"])
+            db.session.add(FollowUpRequest(appointment_id=appt.id, interval_days=14, status=state))
         db.session.commit()
 
         open_items = make_service().get_open_follow_ups()

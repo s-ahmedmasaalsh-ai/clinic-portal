@@ -80,3 +80,23 @@ PYTHONPATH=. pytest -q --cov=src --cov-report=term-missing
 ```
 
 On Windows PowerShell use `$env:PYTHONPATH="."` first.
+
+## 6. Clinical and pharmacy demo
+
+Run from the inner `clinic-portal/` directory with the virtual environment active:
+
+```bash
+python -m flask --app src.app:app db upgrade
+python -m flask --app src.app:app db check
+python -m deployment.seed
+python -m pytest -q --tb=short
+```
+
+Use the seed only against a local/demo database. In addition to the existing accounts, it inserts two fictitious catalogue items (one with stock, one with zero stock) and one confirmed past practice visit for doctor 1. Re-running seed does not reset stock, passwords, or the status of that visit. If its demo slot is already occupied, it will not add an overlapping visit. Existing data does not have to be reset before upgrading. Back up before a downgrade: this revision's downgrade removes clinical/pharmacy data and does **not** reverse completed appointment states or notifications.
+
+1. Log in as `doctor1@clinic.test` → **My schedule** → **Past & cancelled appointments** → open the demo consultation. Enter fictitious severity, diagnosis and notes. Select follow-up, enter 14 days and save. The appointment becomes `Completed`.
+2. **Issue prescription** from the completed consultation. Choose both demo items (use **Add medicine line**), enter a dose, duration and quantity for each, then send.
+3. Log in as `pharmacist@clinic.test` → **Pharmacy queue** → open the `New` prescription. Enter the actual quantity dispensed for the first medicine and zero for the second. Confirm; expect `Partially Dispensed`, with stock debited only for the actual quantity. The inventory shows the updated stock.
+4. As the admin, check **Schedule queue** for the `Pending` follow-up. As the doctor, check **Patient history** for the report and dispensing status. The lab section reports that results are not yet connected.
+
+See [the integration contract](../docs/integration_contract.md) for migrations, API usage and outstanding team dependencies.

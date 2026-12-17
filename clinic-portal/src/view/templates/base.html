@@ -22,6 +22,9 @@
                         <a href="{{ url_for('appointment.doctor_appointments') }}">My schedule</a>
                     {% elif current_user.role == ROLE_ADMIN %}
                         <a href="{{ url_for('appointment.admin_schedule') }}">Schedule queue</a>
+                    {% elif current_user.role == ROLE_PHARMACIST %}
+                        <a href="{{ url_for('pharmacy.queue') }}">Pharmacy queue</a>
+                        <a href="{{ url_for('pharmacy.inventory') }}">Medicine inventory</a>
                     {% endif %}
                     <a href="{{ url_for('appointment.notifications') }}">
                         Notifications

@@ -9,14 +9,15 @@
 - السكريبت لا يمسح قاعدة البيانات.
 - لو الحساب أو التخصص موجود، لا يكرره.
 - كلمات المرور هنا للتجربة المحلية فقط.
-- الأدوية تعتمد على موديلات الشخص الرابع، لذلك تُضاف بعد دمج شغله.
+- يضيف أصنافاً وهمية وموعد كشف تجريبياً دون تعديل المخزون الموجود.
 """
 
-from datetime import time
+from datetime import datetime, time, timedelta
 
 from src import create_app
 from src.extensions import db
-from src.models.entities.appointment import WorkingHours
+from src.models.entities.appointment import Appointment, AppointmentStatus, WorkingHours
+from src.models.entities.pharmacy import Medicine
 from src.models.entities.user import (
     Doctor,
     ROLE_ADMIN,
@@ -30,6 +31,8 @@ from src.models.repositories.user_repository import UserRepository
 
 
 DEMO_PASSWORD = "DemoPassword123!"
+DEMO_VISIT_REASON = "Demo only: clinical workflow practice"
+DEMO_VISIT_TIME = datetime(2025, 1, 15, 10, 0)
 
 
 def get_or_create_specialty(name):
@@ -114,6 +117,29 @@ def ensure_working_hours(doctor, weekdays=range(7), start=time(9, 0), end=time(1
             )
 
 
+def ensure_clinical_demo(admin, patient, doctor):
+    for name, quantity in (("Demo Medicine A", 40), ("Demo Medicine B", 0)):
+        key = name.casefold()
+        if db.session.scalar(db.select(Medicine.id).where(Medicine.name_key == key)) is None:
+            db.session.add(Medicine(name=name, name_key=key, stock_quantity=quantity))
+
+    if admin.role != ROLE_ADMIN or patient.role != ROLE_PATIENT:
+        raise ValueError("Demo admin/patient accounts must have their expected roles.")
+    existing_visits = db.session.scalars(db.select(Appointment).where(
+        Appointment.doctor_id == doctor.user_id,
+        db.or_(Appointment.reason == DEMO_VISIT_REASON,
+               db.func.date(Appointment.scheduled_at) == DEMO_VISIT_TIME.date()),
+    ))
+    end = DEMO_VISIT_TIME + timedelta(minutes=doctor.consultation_minutes)
+    if any((visit.patient_id == patient.id and visit.reason == DEMO_VISIT_REASON)
+           or visit.overlaps_interval(DEMO_VISIT_TIME, end) for visit in existing_visits):
+        return
+    visit = Appointment(patient_id=patient.id, doctor_id=doctor.user_id,
+                        reason=DEMO_VISIT_REASON, status=AppointmentStatus.REQUESTED)
+    visit.confirm(DEMO_VISIT_TIME, admin.id, doctor.consultation_minutes)
+    db.session.add(visit)
+
+
 def main():
     app = create_app()
 
@@ -122,7 +148,7 @@ def main():
         dermatology = get_or_create_specialty("Dermatology")
         pediatrics = get_or_create_specialty("Pediatrics")
 
-        get_or_create_user(
+        admin = get_or_create_user(
             "Demo Admin",
             "admin@clinic.test",
             ROLE_ADMIN,
@@ -134,7 +160,7 @@ def main():
             ROLE_PHARMACIST,
         )
 
-        get_or_create_user("Demo Patient", "patient@clinic.test", ROLE_PATIENT)
+        patient = get_or_create_user("Demo Patient", "patient@clinic.test", ROLE_PATIENT)
 
         doctor1 = get_or_create_doctor("Dr. Ahmed", "doctor1@clinic.test", cardiology, "A101")
         doctor2 = get_or_create_doctor("Dr. Sara", "doctor2@clinic.test", dermatology, "A102")
@@ -143,11 +169,12 @@ def main():
         for doctor in (doctor1, doctor2, doctor3):
             ensure_working_hours(doctor)
 
+        ensure_clinical_demo(admin, patient, doctor1)
         db.session.commit()
 
         print("Demo users, specialties, and doctor working hours are ready.")
         print(f"Demo password: {DEMO_PASSWORD}")
-        print("Add medicines after merging the pharmacy module.")
+        print("Demo medicine catalogue and clinical practice visit are ready.")
 
 
 if __name__ == "__main__":

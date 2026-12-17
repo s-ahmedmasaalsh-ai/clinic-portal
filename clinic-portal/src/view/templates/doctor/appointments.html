@@ -30,7 +30,7 @@
                                 {% if clinical_enabled %}
                                     <td>
                                         {% if appt.status == 'Confirmed' %}
-                                            <a class="btn btn--primary" href="/clinical/consultation/{{ appt.id }}">Open consultation</a>
+                                            <a class="btn btn--primary" href="{{ url_for('clinical.consultation', appointment_id=appt.id) }}">Open consultation</a>
                                         {% endif %}
                                     </td>
                                 {% endif %}
@@ -60,6 +60,14 @@
                                     <td>{{ appt.scheduled_at.strftime('%Y-%m-%d %H:%M') if appt.scheduled_at else '—' }}</td>
                                     <td>{{ appt.patient.name }}</td>
                                     <td>{{ status_badge(appt.status) }}</td>
+                                    {% if clinical_enabled %}
+                                        <td>
+                                            {% if appt.status in ('Confirmed', 'Completed') %}
+                                                <a href="{{ url_for('clinical.consultation', appointment_id=appt.id) }}">Open consultation</a>
+                                            {% endif %}
+                                            <a href="{{ url_for('clinical.patient_history', patient_id=appt.patient_id) }}">Patient history</a>
+                                        </td>
+                                    {% endif %}
                                 </tr>
                             {% endfor %}
                         </tbody>
