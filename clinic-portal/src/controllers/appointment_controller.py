@@ -14,15 +14,14 @@ from flask import (
 from flask_login import current_user, login_required
 
 from src.exceptions import Conflict, NotFound, ValidationError
-from src.forms.appointment_forms import (
+from src.controllers.forms.appointment_forms import(
     AppointmentRequestForm,
     NotificationReadForm,
     ScheduleAppointmentForm,
 )
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, ROLE_PATIENT
-from src.services.access_guard import require_role
-from src.services.scheduling_service import SchedulingService
-
+from src.models.services.access_guard import require_role
+from src.models.services.scheduling_service import SchedulingService
 appointment_bp = Blueprint("appointment", __name__)
 
 

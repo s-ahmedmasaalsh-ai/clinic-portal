@@ -3,7 +3,7 @@ import pytest
 from src.exceptions import Conflict, InvalidCredentials
 from src.extensions import db
 from src.models.entities.user import ROLE_PATIENT, User
-from src.services.auth_service import AuthService
+from src.models.services.auth_service import AuthService
 
 
 def test_register_patient_hashes_password(app):

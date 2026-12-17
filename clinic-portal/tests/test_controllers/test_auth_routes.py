@@ -1,4 +1,4 @@
-from src.services.auth_service import AuthService
+from src.models.services.auth_service import AuthService
 
 
 def test_login_success(client, app):

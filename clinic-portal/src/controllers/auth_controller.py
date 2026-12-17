@@ -2,8 +2,8 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from src.exceptions import Conflict, InvalidCredentials, ValidationError
-from src.forms.auth_forms import LoginForm, LogoutForm, RegisterForm
-from src.services.auth_service import AuthService
+from src.controllers.forms.auth_forms import LoginForm, LogoutForm, RegisterForm
+from src.models.services.auth_service import AuthService
 
 
 auth_bp = Blueprint(

@@ -26,8 +26,8 @@ from src.models.entities.appointment import (
 )
 from src.models.entities.user import AuditLog, ROLE_DOCTOR, ROLE_PATIENT, User
 from src.models.repositories.appointment_repository import AppointmentRepository
-from src.services.access_guard import AccessGuard
-from src.services.scheduling_service import SchedulingService
+from src.models.services.access_guard import AccessGuard
+from src.models.services.scheduling_service import SchedulingService
 from tests.fixtures.scheduling import (
     MONDAY,
     NOW,
@@ -486,15 +486,28 @@ def test_schedule_normalizes_aware_datetime_and_seconds(app):
     with app.app_context():
         data = create_clinic()
         service = make_service()
+
         appt = service.create_request(
-            patient_id=data["patient"].id, doctor_id=data["doctor"].user_id
+            patient_id=data["patient"].id,
+            doctor_id=data["doctor"].user_id,
         )
-        aware = datetime(
-            2026, 12, 7, 12, 0, 45, 123, tzinfo=timezone(timedelta(hours=2))
+
+        # 10:00 بتوقيت الجهاز المحلي، ثم نمثل نفس اللحظة
+        # كتاريخ aware بتوقيت +02:00.
+        aware = (
+            slot(10, 0)
+            .astimezone()
+            .astimezone(timezone(timedelta(hours=2)))
+            .replace(second=45, microsecond=123)
         )
+
         service.schedule(
-            request_id=appt.id, scheduled_at=aware, admin_id=data["admin"].id
+            request_id=appt.id,
+            scheduled_at=aware,
+            admin_id=data["admin"].id,
         )
+
+        # الخدمة تحوّل لتوقيت الجهاز المحلي وتحذف الثواني.
         assert appt.scheduled_at == slot(10, 0)
 
 
@@ -595,20 +608,22 @@ def test_concurrent_schedule_same_slot_only_one_wins(tmp_path):
     outcomes_lock = threading.Lock()
 
     def worker(request_id):
-        with file_app.app_context():
-            try:
-                barrier.wait(timeout=10)
-                SchedulingService().schedule(
-                    request_id=request_id, scheduled_at=slot(10), admin_id=admin_id
-                )
-                result = "confirmed"
-            except Conflict:
-                result = "conflict"
-            finally:
-                db.session.remove()
-            with outcomes_lock:
-                outcomes.append(result)
+     with file_app.app_context():
+        try:
+            barrier.wait(timeout=10)
+            SchedulingService(clock=fixed_clock).schedule(
+                request_id=request_id,
+                scheduled_at=slot(10),
+                admin_id=admin_id,
+            )
+            result = "confirmed"
+        except Conflict:
+            result = "conflict"
+        finally:
+            db.session.remove()
 
+        with outcomes_lock:
+            outcomes.append(result)
     threads = [threading.Thread(target=worker, args=(rid,)) for rid in ids]
     for t in threads:
         t.start()
