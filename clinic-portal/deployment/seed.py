@@ -155,6 +155,11 @@ def ensure_clinical_demo(admin, patient, doctor):
 
 def main():
     app = create_app()
+    if not app.config.get("ALLOW_DEMO_SEED", False):
+        raise RuntimeError(
+            "Refusing to create demo accounts. Set ALLOW_DEMO_SEED=true only "
+            "for an explicit local/demo database."
+        )
 
     with app.app_context():
         cardiology = get_or_create_specialty("Cardiology")

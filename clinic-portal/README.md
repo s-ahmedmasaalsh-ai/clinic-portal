@@ -21,27 +21,32 @@ Set a random `SECRET_KEY`.
 
 ## Database migrations
 
-First time only, if the migrations folder does not already exist:
+The migrations are checked in. Apply them with:
 
-    flask --app src.app:app db init
-
-Create and apply the initial migration:
-
-    flask --app src.app:app db migrate -m "initial schema"
     flask --app src.app:app db upgrade
 
-After merging other members' models, import them in `create_app`,
-create a new migration, review it, and run `db upgrade`.
+Only if the migrations folder is missing, initialize it first with
+`flask --app src.app:app db init`. After changing models, import them in
+`create_app`, generate and review a new migration, then run `db upgrade`.
+Do not generate a second initial migration for the checked-in schema.
 
 ## Demo data
 
+For an explicit local/demo database only, opt in and then seed:
+
+    export ALLOW_DEMO_SEED=true
     python -m deployment.seed
+
+Leave `ALLOW_DEMO_SEED=false` in production. The seed refuses to run without
+this opt-in so known demo credentials are not created accidentally.
 
 Demo accounts:
 
 - patient@clinic.test
 - admin@clinic.test
 - pharmacist@clinic.test
+- lab-technician@clinic.test
+- equipment-manager@clinic.test
 - doctor1@clinic.test (Cardiology)
 - doctor2@clinic.test (Dermatology)
 - doctor3@clinic.test (Pediatrics)
@@ -64,3 +69,8 @@ See `deployment/run_instructions.md` for the full walkthrough and
 
     PYTHONPATH=. pytest -q
     PYTHONPATH=. pytest --cov=src --cov-report=term-missing
+
+The GitHub Actions workflow runs the SQLite suite and an isolated MySQL 8
+migration/scheduling smoke test. For a local MySQL run, use a newly created,
+disposable test database and explicitly set `TEST_MYSQL=1` and
+`TEST_DATABASE_URL`; never use a production or shared database for that test.

@@ -11,7 +11,14 @@ from src.models.repositories.medicine_repository import MedicineRepository
 from src.models.repositories.prescription_repository import PrescriptionRepository
 from src.models.services.clinical_service import ClinicalService
 from src.models.services.clinical_transactions import (
-    MAX_DURATION_DAYS, MAX_ITEMS, MAX_QUANTITY, atomic_command, require_actor, validated_int, validated_text,
+    MAX_DURATION_DAYS,
+    MAX_ITEMS,
+    MAX_QUANTITY,
+    atomic_command,
+    record_audit,
+    require_actor,
+    validated_int,
+    validated_text,
 )
 
 
@@ -65,6 +72,13 @@ class DispensingService:
             raise ValidationError("Select only active medicines from the catalogue.")
         prescription = Prescription(report_id=report.id, items=items)
         db.session.add(prescription)
+        db.session.flush()
+        record_audit(
+            doctor,
+            "prescription_issued",
+            "prescription",
+            prescription.id,
+        )
         return prescription
 
     def queue(self, pharmacist):
@@ -110,11 +124,17 @@ class DispensingService:
             item.dispensed_quantity = quantity
             db.session.add(StockMovement(prescription_item_id=item.id, quantity=quantity))
         if status != PrescriptionStatus.DISPENSED:
-            db.session.add(Notification(
+            db.session.add(Notification.build(
                 user_id=prescription.report.author_id,
                 title=f"Prescription #{prescription.id}: {status}",
                 body="Review the dispensing outcome in the patient's history.",
             ))
+        record_audit(
+            pharmacist,
+            "prescription_processed",
+            "prescription",
+            prescription.id,
+        )
         return prescription
 
     def inventory(self, pharmacist):
@@ -129,6 +149,13 @@ class DispensingService:
         quantity = validated_int(stock_quantity, "Stock quantity", 0, MAX_QUANTITY)
         medicine = Medicine(name=name, name_key=name_key, stock_quantity=quantity)
         db.session.add(medicine)
+        db.session.flush()
+        record_audit(
+            pharmacist,
+            "medicine_added",
+            "medicine",
+            medicine.id,
+        )
         return medicine
 
     @atomic_command
@@ -136,11 +163,23 @@ class DispensingService:
         require_actor(pharmacist, ROLE_PHARMACIST)
         quantity = validated_int(stock_quantity, "Stock quantity", 0, MAX_QUANTITY)
         self._update_inventory(medicine_id, version, stock_quantity=quantity)
+        record_audit(
+            pharmacist,
+            "medicine_stock_changed",
+            "medicine",
+            medicine_id,
+        )
 
     @atomic_command
     def deactivate_medicine(self, pharmacist, medicine_id, *, version):
         require_actor(pharmacist, ROLE_PHARMACIST)
         self._update_inventory(medicine_id, version, is_active=False)
+        record_audit(
+            pharmacist,
+            "medicine_deactivated",
+            "medicine",
+            medicine_id,
+        )
 
     def _update_inventory(self, medicine_id, version, **values):
         validated_int(version, "Inventory version", 1, 2_147_483_647)

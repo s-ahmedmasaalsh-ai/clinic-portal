@@ -14,6 +14,7 @@ from src.models.services.access_guard import AccessGuard
 from src.models.services.clinical_transactions import (
     MAX_DURATION_DAYS,
     atomic_command,
+    record_audit,
     require_actor,
     validated_int,
     validated_text,
@@ -49,9 +50,15 @@ class PatientHistory:
 
 
 class ClinicalService:
-    def __init__(self, lab_results: PublishedLabResults | None = None):
+    def __init__(
+        self,
+        lab_results: PublishedLabResults | None = None,
+        clock=None,
+    ):
         self.repo = ClinicalRepository()
         self.lab_results = lab_results
+        # Appointment timestamps are naive clinic-local wall-clock values.
+        self.clock = clock or datetime.now
 
     def owned_appointment(self, doctor, appointment_id, *, lock=False):
         require_actor(doctor, ROLE_DOCTOR)
@@ -68,6 +75,14 @@ class ClinicalService:
     def consultation(self, doctor, appointment_id):
         appointment = self.owned_appointment(doctor, appointment_id)
         return appointment, self.repo.get_report(appointment.id)
+
+    def can_save_report(self, appointment):
+        """Return whether the appointment has reached its report window."""
+        return (
+            appointment.status == AppointmentStatus.CONFIRMED
+            and appointment.scheduled_at is not None
+            and appointment.scheduled_at <= self.clock()
+        )
 
     @atomic_command
     def save_report(
@@ -96,6 +111,14 @@ class ClinicalService:
             raise IllegalTransition(
                 "Only a confirmed appointment can receive a visit report."
             )
+        if appointment.scheduled_at is None:
+            raise ValidationError(
+                "A scheduled appointment is required for a visit report."
+            )
+        if not self.can_save_report(appointment):
+            raise IllegalTransition(
+                "A visit report cannot be saved before the appointment starts."
+            )
         report = VisitReport(
             appointment_id=appointment.id,
             author_id=doctor.id,
@@ -112,6 +135,13 @@ class ClinicalService:
                     appointment_id=appointment.id, interval_days=interval_days
                 )
             )
+        db.session.flush()
+        record_audit(
+            doctor,
+            "visit_report_saved",
+            "visit_report",
+            report.id,
+        )
         return report
 
     def doctor_history(self, doctor, patient_id: int) -> PatientHistory:

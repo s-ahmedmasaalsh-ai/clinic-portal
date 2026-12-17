@@ -121,12 +121,17 @@ class SchedulingService:
                 self.repo.add_notification(
                     admin_id,
                     "New appointment request",
-                    f"{patient.name} requested an appointment with Dr. {doctor.user.name} (request #{appt.id}).",
+                    (
+                        f"Request #{appt.id}: {patient.name} requested an appointment "
+                        f"with Dr. {doctor.user.name}."
+                    )[:255],
                 )
             self.repo.add_notification(
                 doctor.user_id,
                 "New appointment request",
-                f"{patient.name} requested an appointment with you (request #{appt.id}).",
+                (
+                    f"Request #{appt.id}: {patient.name} requested an appointment with you."
+                )[:255],
             )
             self.users.add_audit(
                 user_id=patient.id,
@@ -192,7 +197,16 @@ class SchedulingService:
                 raise NotFound("Appointment request not found.")
 
             self.repo.lock_doctor(appt.doctor_id)
-            appt = db.session.get(Appointment, request_id, with_for_update=True)
+            # Refresh after taking the locks. A stale identity-mapped row could
+            # otherwise allow a request already confirmed by another admin.
+            appt = db.session.execute(
+                db.select(Appointment)
+                .where(Appointment.id == request_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if appt is None:
+                raise NotFound("Appointment request not found.")
 
             if appt.status != AppointmentStatus.REQUESTED:
                 raise IllegalTransition(
@@ -200,8 +214,10 @@ class SchedulingService:
                 )
 
             doctor = self._check_doctor(appt.doctor_id)
-            duration = doctor.consultation_minutes or 30
-            if not 1 <= duration <= MAX_SLOT_MINUTES:
+            duration = doctor.consultation_minutes
+            if duration is None:
+                duration = 30
+            if type(duration) is not int or not 1 <= duration <= MAX_SLOT_MINUTES:
                 raise ValidationError("Invalid doctor consultation duration.")
             end = start + timedelta(minutes=duration)
 
@@ -231,12 +247,18 @@ class SchedulingService:
             self.repo.add_notification(
                 appt.patient_id,
                 "Appointment confirmed",
-                f"Your appointment with Dr. {doctor.user.name} on {when} is confirmed (#{appt.id}).",
+                (
+                    f"Your appointment with Dr. {doctor.user.name} on {when} "
+                    f"is confirmed (#{appt.id})."
+                )[:255],
             )
             self.repo.add_notification(
                 doctor.user_id,
                 "Appointment scheduled",
-                f"{patient_name} is scheduled with you on {when} (appointment #{appt.id}).",
+                (
+                    f"{patient_name} is scheduled with you on {when} "
+                    f"(appointment #{appt.id})."
+                )[:255],
             )
             self.users.add_audit(
                 user_id=admin.id,

@@ -6,6 +6,7 @@ from src.exceptions import AccessDenied, Conflict, NotFound, ValidationError
 from src.extensions import db
 from src.models.entities.support import (
     EQUIPMENT_URGENCIES,
+    MAX_EQUIPMENT_QUANTITY,
     EquipmentAsset,
     EquipmentMaintenance,
     EquipmentRequest,
@@ -263,8 +264,10 @@ class EquipmentService:
         name = " ".join((item_name or "").split())
         if not name or len(name) > 120:
             raise ValidationError("Enter an equipment name of 1 to 120 characters.")
-        if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
-            raise ValidationError("Quantity must be at least 1.")
+        if type(quantity) is not int or not 1 <= quantity <= MAX_EQUIPMENT_QUANTITY:
+            raise ValidationError(
+                f"Quantity must be between 1 and {MAX_EQUIPMENT_QUANTITY}."
+            )
         if urgency not in EQUIPMENT_URGENCIES:
             raise ValidationError("Choose a valid urgency.")
 
