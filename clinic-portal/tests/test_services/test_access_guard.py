@@ -1,5 +1,5 @@
 from src.models.entities.user import ROLE_ADMIN, User
-from src.services.access_guard import require_role
+from src.models.services.access_guard import require_role
 from src.extensions import db
 
 

@@ -8,7 +8,7 @@ from src.config import TestConfig
 from src.extensions import db
 from src.models.entities.appointment import Appointment, Notification
 from src.models.entities.user import ROLE_DOCTOR, ROLE_PATIENT
-from src.services.scheduling_service import SchedulingService
+from src.models.services.scheduling_service import SchedulingService
 from tests.fixtures.scheduling import (
     MONDAY,
     create_clinic,
@@ -19,7 +19,13 @@ from tests.fixtures.scheduling import (
     fixed_clock,
     login,
 )
-
+@pytest.fixture(autouse=True)
+def use_fixed_scheduling_clock(monkeypatch):
+   
+    monkeypatch.setattr(
+        "src.controllers.appointment_controller.SchedulingService",
+        lambda: SchedulingService(clock=fixed_clock),
+    )
 PROTECTED_GETS = [
     "/appointments/book",
     "/patient/appointments",

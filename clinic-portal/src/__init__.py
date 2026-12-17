@@ -1,10 +1,10 @@
 from flask import Flask, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
-
+from src.controllers.forms.auth_forms import LogoutForm
 from src.config import Config
 from src.extensions import csrf, db, login_manager, migrate
-from src.forms.auth_forms import LogoutForm
+from src.controllers.forms.auth_forms import LoginForm
 from src.models.entities.user import (
     ROLE_ADMIN,
     ROLE_DOCTOR,
@@ -16,7 +16,11 @@ from src.models.entities.user import (
 def create_app(config_object=Config):
     """Application factory: إنشاء التطبيق وربط الإضافات والـ blueprints."""
 
-    app = Flask(__name__)
+    app = Flask(
+    __name__,
+    template_folder="view/templates",
+    static_folder="view/static",
+)
     app.config.from_object(config_object)
 
     if app.config.get("BEHIND_PROXY"):
@@ -65,7 +69,7 @@ def create_app(config_object=Config):
     def inject_layout_context():
         unread_count = 0
         if current_user.is_authenticated:
-            from src.services.scheduling_service import SchedulingService
+            from src.models.services.scheduling_service import SchedulingService
 
             try:
                 unread_count = SchedulingService().unread_count(current_user.id)
