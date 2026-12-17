@@ -3,10 +3,26 @@ from sqlalchemy.orm import joinedload, selectinload
 from src.extensions import db
 from src.models.entities.appointment import Appointment
 from src.models.entities.clinical import VisitReport
-from src.models.entities.pharmacy import Prescription, PrescriptionItem, PrescriptionStatus
+from src.models.entities.pharmacy import (
+    Prescription,
+    PrescriptionItem,
+    PrescriptionStatus,
+    StockMovement,
+)
+from src.models.repositories.base import BaseRepository
 
 
-class PrescriptionRepository:
+class PrescriptionRepository(BaseRepository):
+    def __init__(self):
+        super().__init__(Prescription)
+
+    def add_stock_movement(self, prescription_item_id, quantity):
+        movement = StockMovement(
+            prescription_item_id=prescription_item_id,
+            quantity=quantity,
+        )
+        return self.add(movement)
+
     @staticmethod
     def _details():
         return db.select(Prescription).options(

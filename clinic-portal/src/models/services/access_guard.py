@@ -5,6 +5,7 @@ from flask_login import current_user, login_required
 
 from src.extensions import db
 from src.models.entities.user import ROLE_DOCTOR
+from src.models.repositories.appointment_repository import AppointmentRepository
 from src.models.repositories.user_repository import UserRepository
 
 
@@ -84,16 +85,10 @@ class AccessGuard:
         if doctor.role != ROLE_DOCTOR:
             return False
 
-        # الاستيراد هنا مؤجل عشان الشخص الثالث هو اللي هيكتب الملف.
-        # بعد تسليمه لازم يكون الاسم والمسار مطابقين للاتفاق.
-        from src.models.entities.appointment import Appointment
-
-        statement = db.select(Appointment.id).where(
-            Appointment.doctor_id == doctor.id,
-            Appointment.patient_id == patient_id,
-        ).limit(1)
-
-        return db.session.execute(statement).scalar_one_or_none() is not None
+        return AppointmentRepository().has_doctor_patient_appointment(
+            doctor_id=doctor.id,
+            patient_id=patient_id,
+        )
 
     @staticmethod
     def require_doctor_patient_access(doctor, patient_id: int) -> None:

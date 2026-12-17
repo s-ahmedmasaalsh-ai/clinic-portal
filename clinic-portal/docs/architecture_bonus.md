@@ -1,0 +1,117 @@
+# Architecture Bonus — Flask Clinic Portal
+
+This document describes the implemented architecture changes. No database schema or migration was changed, and no test or seed data was removed.
+
+## Scope and domain boundaries
+
+The application factory mounts the implemented domain Blueprints:
+
+| Blueprint | Current responsibility | Existing path behavior |
+|---|---|---|
+| `auth` | Registration, login, logout | `/auth/...` |
+| `appointment` | Patient requests, admin scheduling, patient/doctor appointment views, notifications | Existing paths such as `/appointments/book`, `/admin/schedule`, `/patient/appointments`, and `/notifications` |
+| `clinical` | Doctor consultation, visit history and prescriptions | `/clinical/...` |
+| `pharmacy` | Prescription queue, dispensing and medicine inventory | `/pharmacy/...` |
+
+The appointment queue remains in the appointment Blueprint because its admin actions are scheduling operations. The root and dashboard routes remain application-shell routes so their existing `index` and `dashboard` endpoint names do not change. Empty lab/equipment/admin controller placeholders are not mounted as feature modules; this work does not add FR21–FR25 or otherwise expand those domains.
+
+`src/controllers.register_blueprints()` owns registration. Endpoint names and URL paths are asserted in `tests/test_application_factory.py` in addition to the existing route tests.
+
+## Application factory and environment configuration
+
+`create_app(config_object=None)` selects a configuration from `APP_ENV` (`development` by default). It also accepts a named profile (`"testing"`), a configuration class/object, or a mapping for app-specific overrides. The extension objects (`db`, CSRF and Flask-Login) are initialized per app; database engines, email policy objects, configuration and routes are verified not to leak between two factory-created app instances.
+
+| Profile | Defaults | Intended use |
+|---|---|---|
+| `DevelopmentConfig` | SQLite file, debug enabled, demo `.test` domains allowed | Local development only |
+| `TestingConfig` / compatibility alias `TestConfig` | In-memory SQLite, `TESTING=True`, CSRF disabled for route test clients | Automated tests |
+| `ProductionConfig` | Debug/testing off, secure/HTTP-only cookies, CSRF on, `.test` domains rejected; no SQLite or secret fallback | Deployment; must provide explicit secret and database URL |
+
+All profiles require a non-empty `SECRET_KEY`. Production additionally fails closed unless the key is at least 32 bytes and is not an obvious placeholder, `DATABASE_URL` is present with a loadable driver, host, database name and non-placeholder credentials, and uses a non-SQLite backend; `DEBUG` and `TESTING` must be false, cookies must be `Secure` and `HttpOnly` with `SameSite=Lax` or `Strict`, CSRF must remain enabled, and reserved test-domain email addresses must be disabled. A MySQL URL in a configuration test verifies validation and app construction only; the suite does not claim to connect to a live production database.
+
+Example production environment values (use a secret manager and a separately provisioned database in deployment):
+
+```text
+APP_ENV=production
+SECRET_KEY=<at-least-32-bytes-of-random-secret>
+DATABASE_URL=mysql+pymysql://<user>:<password>@<host>:3306/<database>
+```
+
+Do not commit real credentials. `ProductionConfig` validates the final loaded values, including overrides, before extensions or routes are initialized.
+
+## Repository pattern and transaction/locking boundary
+
+SQLAlchemy reads, query construction and persistence operations are held in domain repositories:
+
+- `BaseRepository`: shared get/add/delete/flush primitives, plus `get_for_update`.
+- `UserRepository`: user/email/doctor lookups and audit writes.
+- `AppointmentRepository`: scheduling queries, overlap candidates and row locks.
+- `ClinicalRepository`: report/follow-up and clinical history persistence/queries.
+- `MedicineRepository`: catalogue, version-checked inventory updates and conditional stock debit.
+- `PrescriptionRepository`: prescription details, atomic `New`-status claim and stock-movement writes.
+- `NotificationRepository`: user-scoped notification reads and writes. The former notification methods on `AppointmentRepository` remain compatibility facades and delegate to this repository.
+
+Services keep business rules and transaction boundaries; repositories do **not** commit. `SchedulingService` commits/rolls back request and scheduling commands. `atomic_command` owns clinical/pharmacy command transactions. This preserves a single transaction for appointment state, audit/notifications, prescription state, stock debits, stock movements and outcome notifications.
+
+Concurrency safeguards are deliberately unchanged:
+
+- Appointment requests lock the patient row before checking for a duplicate open request. Scheduling locks the doctor first, then refreshes/locks the request, checks working hours and overlaps, and commits once. On row-locking databases this uses `FOR UPDATE`; SQLite's no-op update obtains its write lock because SQLite does not implement row-level `FOR UPDATE`.
+- Clinical write operations lock the owned appointment before checking/changing visit state.
+- Pharmacy uses a conditional `UPDATE ... WHERE status = 'New'` as a single-winner prescription claim. Medicine debits are conditional on active status and sufficient stock and run in medicine-ID order. A failed debit raises before commit and rolls the whole command back. Inventory edits use the submitted version to reject stale writes.
+
+The existing two-thread SQLite scheduling and pharmacy concurrency tests remain part of the suite. Live MySQL concurrency is not claimed or tested here.
+
+## Additional patterns selected
+
+### Strategy — email validation policy
+
+`EmailValidationStrategy` has two concrete strategies:
+
+- `DemoEmailValidationStrategy` accepts reserved domains such as `clinic.test` for seeded local/demo users.
+- `PublicEmailValidationStrategy` rejects reserved test domains for production use.
+
+The factory creates a strategy per Flask app and stores it in `app.extensions`; the existing WTForms `PortalEmail` validator delegates to it. This is an active variation point already implied by `ALLOW_RESERVED_TLD_EMAILS`, and tests cover both policies and app-level selection.
+
+**Benefit:** the form no longer owns environment-policy branching; policy is explicit and can be tested independently. **Alternative:** keep an `if`/`else` in `PortalEmail`. That is smaller today but couples form validation to the environment toggle and grows awkward if another policy is needed. **Trade-off:** two small classes and an interface are extra indirection for only two current modes; adding a new strategy is warranted only for a real policy, not per field.
+
+### Adapter — published lab-result integration
+
+`PublishedLabResultsAdapter` is used by `ClinicalService` when the existing optional provider is present in `app.extensions['published_lab_results']`. It converts provider dictionaries, ORM-shaped objects or DTOs to the clinical-facing `PublishedLabResult` DTO and normalizes ISO-8601/naive/aware timestamps to UTC. The adapter is used only after the existing doctor–patient access guard and only for already-published display records.
+
+This implements an integration boundary, **not** a lab feature: it adds no lab tables, requests, workflows, endpoints or FR21–FR25 behavior.
+
+**Benefit:** Clinical history is insulated from the lab provider's storage/record class and gets comparable timestamps. **Alternative:** require every provider to construct the exact DTO, or normalize records inside `ClinicalService`; the first leaks the clinical representation into provider modules, while the second couples business logic to each provider's shape. **Trade-off:** the adapter must reject malformed records and assumes a naive provider timestamp means UTC (as specified by the existing integration contract); timezone semantics should be revised explicitly if a future provider uses another convention.
+
+### Why no Singleton was added
+
+A process-wide domain-service Singleton would make app-factory configuration and tests harder to isolate. Flask extensions are created once as reusable extension objects and then bound with `init_app`; they are not used as a global mutable registry for environment-specific policies. The new email Strategy and existing provider adapter solve concrete variation/integration needs without introducing another global lifetime.
+
+## UML diagrams
+
+PlantUML source is kept in `docs/diagrams/` and reflects the current routes, service/repository boundaries, email Strategy, lab Adapter, transaction boundaries and concurrency controls:
+
+- [Class architecture](diagrams/class_architecture.puml)
+- [Appointment scheduling sequence](diagrams/appointment_scheduling_sequence.puml)
+- [Pharmacy dispensing sequence](diagrams/pharmacy_dispensing_sequence.puml)
+- [Clinical history / adapter sequence](diagrams/clinical_history_adapter_sequence.puml)
+
+## Discussion / presentation notes
+
+1. **Why keep a factory?** One code path builds Development, Testing and Production apps, while dependencies/policies are app-scoped and configuration can be validated before serving requests.
+2. **How does a Blueprint help?** It gives each implemented domain its own route namespace and controller boundary without changing URL paths or endpoint identifiers.
+3. **Where should `commit()` live?** The service coordinates a business transaction spanning multiple repositories; putting `commit()` in each repository would break atomicity.
+4. **What prevents two admins booking one empty slot?** Lock the doctor row before querying overlap candidates; locking only existing appointments cannot serialize an empty slot. SQLite requires the explicit write-lock path.
+5. **What prevents duplicate dispensing?** The conditional status update claims `New`; conditional stock updates and a single transaction protect stock, ledger and notifications.
+6. **Why Strategy and Adapter, not Singleton?** Email policy actually varies by environment; lab result providers can have different record representations. A global singleton would undermine multi-app isolation and has no justified domain use.
+7. **What remains outside scope?** No FR21–FR25 implementation, no schema changes and no claim of live MySQL or GitHub Actions success.
+
+## Verification
+
+Run from the inner `clinic-portal/` directory:
+
+```bash
+PYTHONPATH=. .venv/bin/python -m pytest -q
+PYTHONPATH=. .venv/bin/python -m pytest --cov=src --cov-report=term-missing
+```
+
+The detailed test totals from the current execution are reported in the change summary; CI status must be checked separately before making any GitHub Actions claim.

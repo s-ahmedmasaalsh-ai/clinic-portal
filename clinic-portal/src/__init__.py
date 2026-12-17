@@ -1,18 +1,28 @@
+from collections.abc import Mapping
+
 from flask import Flask, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from src.config import (
+    CONFIGURATIONS,
+    DevelopmentConfig,
+    config_for_environment,
+    validate_production_config,
+)
+from src.controllers import register_blueprints
 from src.controllers.forms.auth_forms import LogoutForm
-from src.config import Config
 from src.extensions import csrf, db, login_manager, migrate
-from src.controllers.forms.auth_forms import LoginForm
 from src.models.entities.user import (
     ROLE_ADMIN,
     ROLE_DOCTOR,
     ROLE_PATIENT,
     ROLE_PHARMACIST,
-    User,
 )
+from src.models.repositories.user_repository import UserRepository
+from src.models.services.email_validation import email_validation_strategy
 
 
 def _enable_sqlite_foreign_keys(connection, _connection_record):
@@ -21,60 +31,82 @@ def _enable_sqlite_foreign_keys(connection, _connection_record):
     cursor.close()
 
 
-def create_app(config_object=Config):
-    """Application factory: إنشاء التطبيق وربط الإضافات والـ blueprints."""
+def _load_config(app, config_object):
+    if config_object is None:
+        config_object = config_for_environment()
 
-    app = Flask(
-    __name__,
-    template_folder="view/templates",
-    static_folder="view/static",
-)
+    if isinstance(config_object, Mapping):
+        base_config = config_for_environment(config_object.get("APP_ENV"))
+        app.config.from_object(base_config)
+        app.config.from_mapping(config_object)
+        if (
+            "DATABASE_URL" in config_object
+            and "SQLALCHEMY_DATABASE_URI" not in config_object
+        ):
+            app.config["SQLALCHEMY_DATABASE_URI"] = config_object["DATABASE_URL"]
+        return
+
+    if isinstance(config_object, str) and config_object.lower() in CONFIGURATIONS:
+        config_object = CONFIGURATIONS[config_object.lower()]
+
+    # Custom config classes conventionally inherit Config/one of its profiles;
+    # these base values also make small classes and imported config paths usable.
+    app.config.from_object(DevelopmentConfig)
     app.config.from_object(config_object)
 
-    if app.config.get("BEHIND_PROXY"):
-        from werkzeug.middleware.proxy_fix import ProxyFix
 
+def _validate_config(app):
+    if not app.config.get("SECRET_KEY"):
+        raise RuntimeError("SECRET_KEY is required. Set it in .env or environment.")
+    if str(app.config.get("APP_ENV", "")).lower() == "production":
+        validate_production_config(app.config)
+
+
+def _load_user(user_id):
+    """Flask-Login loader; the repository uses the current app's DB session."""
+    try:
+        return UserRepository().get_by_id(int(user_id))
+    except (TypeError, ValueError):
+        return None
+
+
+def create_app(config_object=None):
+    """Application factory with environment validation and app-scoped services."""
+
+    app = Flask(
+        __name__,
+        template_folder="view/templates",
+        static_folder="view/static",
+    )
+    _load_config(app, config_object)
+    _validate_config(app)
+
+    if app.config.get("BEHIND_PROXY"):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-    # نرفض تشغيل التطبيق بمفتاح جلسة غير مضبوط.
-    if not app.config.get("SECRET_KEY"):
-        raise RuntimeError(
-            "SECRET_KEY is required. Set it in .env or environment."
-        )
-
     db.init_app(app)
-    with app.app_context():
-        if db.engine.dialect.name == "sqlite":
-            event.listen(db.engine, "connect", _enable_sqlite_foreign_keys)
     migrate.init_app(app, db)
     login_manager.init_app(app)
     csrf.init_app(app)
 
+    # These policies are per Flask app, not mutable process-wide singletons.
+    app.extensions["email_validation_strategy"] = email_validation_strategy(
+        app.config.get("ALLOW_RESERVED_TLD_EMAILS", False)
+    )
+
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Please log in first."
+    login_manager.user_loader(_load_user)
 
-    @login_manager.user_loader
-    def load_user(user_id):
-        """Flask-Login يستخدمها لتحميل المستخدم من الـ session."""
-        try:
-            return db.session.get(User, int(user_id))
-        except (TypeError, ValueError):
-            return None
+    # Import every model module before migrations inspect SQLAlchemy metadata.
+    from src.models.entities import appointment  # noqa: F401
+    from src.models.entities import clinical, pharmacy  # noqa: F401
 
-    # تأكد من استيراد كل موديلات الأعضاء قبل تشغيل migrations.
-    from src.models.entities import appointment
-    from src.models.entities import clinical, pharmacy
+    with app.app_context():
+        if db.engine.dialect.name == "sqlite":
+            event.listen(db.engine, "connect", _enable_sqlite_foreign_keys)
 
-    from src.controllers.appointment_controller import appointment_bp
-    from src.controllers.auth_controller import auth_bp
-
-    from src.controllers.clinical_controller import clinical_bp
-    from src.controllers.pharmacy_controller import pharmacy_bp
-
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(appointment_bp)
-    app.register_blueprint(clinical_bp)
-    app.register_blueprint(pharmacy_bp)
+    register_blueprints(app)
 
     @app.context_processor
     def inject_layout_context():
@@ -99,7 +131,6 @@ def create_app(config_object=Config):
     def index():
         if current_user.is_authenticated:
             return redirect(url_for("dashboard"))
-
         return redirect(url_for("auth.login"))
 
     @app.route("/dashboard")

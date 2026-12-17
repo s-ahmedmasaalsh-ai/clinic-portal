@@ -17,7 +17,11 @@ Install dependencies:
     pip install -r deployment/requirements.txt
 
 Copy `deployment/.env.example` to `.env` in the project root.
-Set a random `SECRET_KEY`.
+Set a random `SECRET_KEY`; the factory requires it in every environment. Set
+`APP_ENV=development`, `testing`, or `production` to select a profile. Production
+requires a strong key, a non-SQLite `DATABASE_URL`, secure cookies and CSRF.
+See [`docs/architecture_bonus.md`](docs/architecture_bonus.md) for configuration
+validation, patterns, repository boundaries, and UML sources.
 
 ## Database migrations
 

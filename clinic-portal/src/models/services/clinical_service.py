@@ -1,9 +1,6 @@
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Protocol, Sequence
 
 from src.exceptions import AccessDenied, IllegalTransition, NotFound, ValidationError
-from src.extensions import db
 from src.models.entities.appointment import AppointmentStatus
 from src.models.entities.clinical import SEVERITIES, FollowUpRequest, VisitReport
 from src.models.entities.pharmacy import Prescription
@@ -13,17 +10,12 @@ from src.models.services.access_guard import AccessGuard
 from src.models.services.clinical_transactions import (
     MAX_DURATION_DAYS, atomic_command, require_actor, validated_int, validated_text,
 )
-
-
-@dataclass(frozen=True)
-class PublishedLabResult:
-    test_name: str
-    summary: str
-    published_at: datetime
-
-
-class PublishedLabResults(Protocol):
-    def list_published_results(self, *, doctor, patient_id: int) -> Sequence[PublishedLabResult]: ...
+from src.models.services.lab_results import (
+    LabResultsProvider,
+    PublishedLabResult,
+    PublishedLabResults,
+    PublishedLabResultsAdapter,
+)
 
 
 @dataclass(frozen=True)
@@ -39,9 +31,17 @@ class PatientHistory:
 
 
 class ClinicalService:
-    def __init__(self, lab_results: PublishedLabResults | None = None):
+    def __init__(
+        self,
+        lab_results: LabResultsProvider | PublishedLabResults | None = None,
+    ):
         self.repo = ClinicalRepository()
-        self.lab_results = lab_results
+        if isinstance(lab_results, PublishedLabResultsAdapter):
+            self.lab_results = lab_results
+        elif lab_results is None:
+            self.lab_results = None
+        else:
+            self.lab_results = PublishedLabResultsAdapter(lab_results)
 
     def owned_appointment(self, doctor, appointment_id, *, lock=False):
         require_actor(doctor, ROLE_DOCTOR)
@@ -78,10 +78,12 @@ class ClinicalService:
             appointment_id=appointment.id, author_id=doctor.id, severity=severity,
             diagnosis=diagnosis, notes=notes, follow_up_needed=follow_up_needed,
         )
-        db.session.add(report)
+        self.repo.add_report(report)
         appointment.mark_completed()
         if follow_up_needed:
-            db.session.add(FollowUpRequest(appointment_id=appointment.id, interval_days=interval_days))
+            self.repo.add_follow_up(
+                FollowUpRequest(appointment_id=appointment.id, interval_days=interval_days)
+            )
         return report
 
     def doctor_history(self, doctor, patient_id: int) -> PatientHistory:

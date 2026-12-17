@@ -1,6 +1,5 @@
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import func
 from sqlalchemy.orm import joinedload, selectinload
 
 from src.extensions import db
@@ -9,11 +8,11 @@ from src.models.entities.appointment import (
     MAX_SLOT_MINUTES,
     Appointment,
     AppointmentStatus,
-    Notification,
     WorkingHours,
 )
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, Doctor, Specialty, User
 from src.models.repositories.base import BaseRepository
+from src.models.repositories.notification_repository import NotificationRepository
 
 DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 
@@ -21,6 +20,19 @@ DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 class AppointmentRepository(BaseRepository):
     def __init__(self):
         super().__init__(Appointment)
+
+    def add_notification(self, user_id, title, body):
+        """Compatibility facade; notification persistence lives in its own repo."""
+        return NotificationRepository().create(user_id, title, body)
+
+    def list_notifications(self, user_id, unread_only=False):
+        return NotificationRepository().list_for_user(user_id, unread_only=unread_only)
+
+    def count_unread(self, user_id):
+        return NotificationRepository().count_unread(user_id)
+
+    def get_notification(self, notification_id, user_id):
+        return NotificationRepository().get_for_user(notification_id, user_id)
 
     def list_active_specialties(self):
         stmt = (
@@ -70,6 +82,17 @@ class AppointmentRepository(BaseRepository):
             User.role == ROLE_ADMIN, User.account_status == "active"
         )
         return list(db.session.execute(stmt).scalars().all())
+
+    def has_doctor_patient_appointment(self, doctor_id, patient_id):
+        statement = (
+            db.select(Appointment.id)
+            .where(
+                Appointment.doctor_id == doctor_id,
+                Appointment.patient_id == patient_id,
+            )
+            .limit(1)
+        )
+        return db.session.scalar(statement) is not None
 
     @staticmethod
     def _is_sqlite():
@@ -194,32 +217,3 @@ class AppointmentRepository(BaseRepository):
                 .joinedload(Doctor.user),
             )
         return db.session.execute(stmt).scalars().all()
-
-    def add_notification(self, user_id, title, body):
-        note = Notification(user_id=user_id, title=title, body=body)
-        db.session.add(note)
-        return note
-
-    def list_notifications(self, user_id, unread_only=False):
-        stmt = (
-            db.select(Notification)
-            .where(Notification.user_id == user_id)
-            .order_by(Notification.created_at.desc(), Notification.id.desc())
-        )
-        if unread_only:
-            stmt = stmt.where(Notification.is_read.is_(False))
-        return db.session.execute(stmt).scalars().all()
-
-    def count_unread(self, user_id):
-        stmt = db.select(func.count(Notification.id)).where(
-            Notification.user_id == user_id,
-            Notification.is_read.is_(False),
-        )
-        return db.session.execute(stmt).scalar_one()
-
-    def get_notification(self, notification_id, user_id):
-        stmt = db.select(Notification).where(
-            Notification.id == notification_id,
-            Notification.user_id == user_id,
-        )
-        return db.session.execute(stmt).scalar_one_or_none()

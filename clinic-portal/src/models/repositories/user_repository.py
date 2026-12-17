@@ -1,5 +1,5 @@
-﻿from src.extensions import db
-from src.models.entities.user import AuditLog, User
+from src.extensions import db
+from src.models.entities.user import AuditLog, Doctor, User
 from src.models.repositories.base import BaseRepository
 
 
@@ -14,6 +14,9 @@ class UserRepository(BaseRepository):
             User.email == email.strip().lower()
         )
         return db.session.execute(statement).scalar_one_or_none()
+
+    def get_doctor_profile(self, doctor_id):
+        return db.session.get(Doctor, doctor_id)
 
     def add_audit(
         self,

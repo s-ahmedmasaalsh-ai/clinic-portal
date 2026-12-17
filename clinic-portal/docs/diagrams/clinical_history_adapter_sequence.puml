@@ -1,0 +1,55 @@
+@startuml
+skinparam responseMessageBelowArrow true
+
+title Doctor history — authorization before external published-result adaptation
+
+actor Doctor
+participant "clinical.patient_history route" as Controller
+participant ClinicalService as Service
+participant AccessGuard as Guard
+participant AppointmentRepository as Appointments
+participant UserRepository as Users
+participant ClinicalRepository as ClinicalRecords
+participant PublishedLabResultsAdapter as Adapter
+participant "Published results provider\n(app.extensions)" as Provider
+database Database
+
+Doctor -> Controller: GET /clinical/patients/{patient_id}/history
+Controller -> Provider: current_app.extensions.get('published_lab_results')
+Provider --> Controller: optional provider
+Controller -> Service: ClinicalService(lab_results=provider).doctor_history(...)
+opt Provider is installed
+  Service -> Adapter: wrap provider in PublishedLabResultsAdapter
+end
+Service -> Guard: require_doctor_patient_access(doctor, patient_id)
+Guard -> Appointments: has_doctor_patient_appointment(doctor_id, patient_id)
+Appointments -> Database: SELECT appointment relationship
+Database --> Appointments: related / unrelated
+Appointments --> Guard: allowed?
+Guard -> Users: add_audit(patient_history_opened / denied)
+Users -> Database: INSERT audit event
+Guard -> Database: COMMIT audit before clinical reads
+
+alt Not authorized
+  Guard --> Controller: HTTP 403
+else Authorized
+  Guard --> Service: continue
+  Service -> ClinicalRecords: list_reports(patient_id)
+  ClinicalRecords -> Database: SELECT reports and prescriptions
+  Database --> ClinicalRecords: patient-scoped records
+  ClinicalRecords --> Service: records
+  Service -> Adapter: list_published_results(doctor, patient_id)
+  Adapter -> Provider: list_published_results(doctor, patient_id)
+  Provider --> Adapter: provider DTOs / ORM rows / mappings
+  Adapter -> Adapter: copy display fields; normalize timestamps to UTC
+  Adapter --> Service: tuple[PublishedLabResult]
+  Service --> Controller: PatientHistory
+  Controller --> Doctor: render history (no-store)
+end
+
+note over Adapter,Provider
+  Adapter handles only the existing FR11 integration seam for
+  already-published results. It adds no lab workflow or FR21–FR25 feature.
+end note
+
+@enduml
