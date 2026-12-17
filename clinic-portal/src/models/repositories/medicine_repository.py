@@ -1,8 +1,12 @@
 from src.extensions import db
 from src.models.entities.pharmacy import Medicine
+from src.models.repositories.base import BaseRepository
 
 
-class MedicineRepository:
+class MedicineRepository(BaseRepository):
+    def __init__(self):
+        super().__init__(Medicine)
+
     @staticmethod
     def list_all(*, active_only=False):
         stmt = db.select(Medicine).order_by(Medicine.name, Medicine.id)

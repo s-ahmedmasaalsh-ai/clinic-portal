@@ -17,8 +17,9 @@ from src.models.entities.appointment import (
     Appointment,
     AppointmentStatus,
 )
-from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, ROLE_PATIENT, Doctor
+from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, ROLE_PATIENT
 from src.models.repositories.appointment_repository import AppointmentRepository
+from src.models.repositories.notification_repository import NotificationRepository
 from src.models.repositories.user_repository import UserRepository
 
 
@@ -26,7 +27,8 @@ class SchedulingService:
     def __init__(self, repo=None, clock=None):
         self.repo = repo or AppointmentRepository()
         self.users = UserRepository()
-# Timestamps are stored as naive local wall-clock, so the service clock must be local too.
+        self.notifications = NotificationRepository()
+        # Timestamps use naive local wall-clock values, so the clock must match.
         self.clock = clock or datetime.now
 
     def _check_patient(self, patient_id):
@@ -115,7 +117,7 @@ class SchedulingService:
                 status=AppointmentStatus.REQUESTED,
             )
             self.repo.add(appt)
-            db.session.flush()
+            self.repo.flush()
 
             for admin_id in self.repo.list_active_admin_ids():
                 self.repo.add_notification(
@@ -192,7 +194,7 @@ class SchedulingService:
                 raise NotFound("Appointment request not found.")
 
             self.repo.lock_doctor(appt.doctor_id)
-            appt = db.session.get(Appointment, request_id, with_for_update=True)
+            appt = self.repo.get_for_update(request_id)
 
             if appt.status != AppointmentStatus.REQUESTED:
                 raise IllegalTransition(
@@ -290,7 +292,7 @@ class SchedulingService:
         if (
             user is None
             or user.role != ROLE_DOCTOR
-            or db.session.get(Doctor, doctor_id) is None
+            or self.users.get_doctor_profile(doctor_id) is None
         ):
             raise NotFound("Doctor profile not found.")
         return self.partition_appointments(
@@ -298,13 +300,13 @@ class SchedulingService:
         )
 
     def list_notifications(self, user_id, unread_only=False):
-        return self.repo.list_notifications(user_id, unread_only=unread_only)
+        return self.notifications.list_for_user(user_id, unread_only=unread_only)
 
     def unread_count(self, user_id):
-        return self.repo.count_unread(user_id)
+        return self.notifications.count_unread(user_id)
 
     def mark_notification_read(self, user_id, notification_id):
-        note = self.repo.get_notification(notification_id, user_id)
+        note = self.notifications.get_for_user(notification_id, user_id)
         if note is None:
             raise NotFound("Notification not found.")
         note.mark_read()
@@ -312,7 +314,7 @@ class SchedulingService:
         return note
 
     def mark_all_notifications_read(self, user_id):
-        unread = self.repo.list_notifications(user_id, unread_only=True)
+        unread = self.notifications.list_for_user(user_id, unread_only=True)
         for note in unread:
             note.mark_read()
         db.session.commit()
