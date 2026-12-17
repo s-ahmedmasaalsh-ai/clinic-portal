@@ -43,6 +43,9 @@ class Config:
         os.getenv("ALLOW_RESERVED_TLD_EMAILS", "true").lower() == "true"
     )
 
+    # Demo credentials must never be created accidentally in production.
+    ALLOW_DEMO_SEED = os.getenv("ALLOW_DEMO_SEED", "false").lower() == "true"
+
     # بعد خمس محاولات دخول خاطئة يقفل الحساب مؤقتاً.
     MAX_FAILED_LOGIN_ATTEMPTS = 5
     LOGIN_LOCK_MINUTES = 15
@@ -60,3 +63,6 @@ class TestConfig(Config):
     # نوقف CSRF في اختبارات الـ routes البسيطة.
     # لازم يبقى عندكم اختبار منفصل يتأكد أن CSRF مفعّل فعلياً.
     WTF_CSRF_ENABLED = False
+
+    # Tests explicitly exercise the demo seed; production defaults to false.
+    ALLOW_DEMO_SEED = True

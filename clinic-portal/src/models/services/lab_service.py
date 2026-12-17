@@ -50,7 +50,9 @@ class LabService:
 
     def get_queue(self, technician_id):
         self._check_technician(technician_id)
-        return self.repo.list_lab_requests()
+        # Keep completed requests visible so technicians can review published
+        # results and their specimen custody history.
+        return self.repo.list_lab_requests(include_completed=True)
 
     def request_test(
         self,

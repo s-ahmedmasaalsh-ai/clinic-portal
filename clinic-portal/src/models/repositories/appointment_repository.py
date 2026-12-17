@@ -83,7 +83,15 @@ class AppointmentRepository(BaseRepository):
                 .values(specialty_id=Doctor.specialty_id)
             )
         else:
-            db.session.get(Doctor, doctor_id, with_for_update=True)
+            # Use an explicit SELECT: Session.get() may return an
+            # identity-mapped object without emitting FOR UPDATE.
+            statement = (
+                db.select(Doctor)
+                .where(Doctor.user_id == doctor_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            return db.session.execute(statement).scalar_one_or_none()
 
     def lock_patient(self, patient_id):
         if self._is_sqlite():
@@ -93,7 +101,15 @@ class AppointmentRepository(BaseRepository):
                 .values(failed_login_attempts=User.failed_login_attempts)
             )
         else:
-            db.session.get(User, patient_id, with_for_update=True)
+            # The patient may already have been loaded by _check_patient().
+            # An explicit SELECT guarantees that the row lock is acquired.
+            statement = (
+                db.select(User)
+                .where(User.id == patient_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            return db.session.execute(statement).scalar_one_or_none()
 
     def get_working_hours(self, doctor_id, weekday):
         stmt = db.select(WorkingHours).where(
@@ -196,7 +212,7 @@ class AppointmentRepository(BaseRepository):
         return db.session.execute(stmt).scalars().all()
 
     def add_notification(self, user_id, title, body):
-        note = Notification(user_id=user_id, title=title, body=body)
+        note = Notification.build(user_id=user_id, title=title, body=body)
         db.session.add(note)
         return note
 

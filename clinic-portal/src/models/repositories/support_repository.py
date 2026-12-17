@@ -164,21 +164,19 @@ class SupportRepository:
         )
         return db.session.execute(statement).scalar_one_or_none()
 
-    def list_lab_requests(self):
-        statement = (
-            db.select(LabRequest)
-            .where(LabRequest.status != LabStatus.COMPLETED)
-            .options(
-                joinedload(LabRequest.patient),
-                joinedload(LabRequest.doctor).joinedload(Doctor.user),
-                joinedload(LabRequest.appointment),
-                joinedload(LabRequest.result),
-                selectinload(LabRequest.specimen_events).joinedload(
-                    LabSpecimenEvent.actor
-                ),
-            )
-            .order_by(LabRequest.created_at, LabRequest.id)
-        )
+    def list_lab_requests(self, *, include_completed=False):
+        statement = db.select(LabRequest)
+        if not include_completed:
+            statement = statement.where(LabRequest.status != LabStatus.COMPLETED)
+        statement = statement.options(
+            joinedload(LabRequest.patient),
+            joinedload(LabRequest.doctor).joinedload(Doctor.user),
+            joinedload(LabRequest.appointment),
+            joinedload(LabRequest.result),
+            selectinload(LabRequest.specimen_events).joinedload(
+                LabSpecimenEvent.actor
+            ),
+        ).order_by(LabRequest.created_at, LabRequest.id)
         return db.session.execute(statement).scalars().all()
 
     def list_lab_requests_for_doctor(self, doctor_id):
@@ -338,6 +336,8 @@ class SupportRepository:
         return db.session.get(Doctor, doctor_id)
 
     def add_notification(self, user_id, title, body):
-        notification = Notification(user_id=user_id, title=title, body=body)
+        notification = Notification.build(
+            user_id=user_id, title=title, body=body
+        )
         db.session.add(notification)
         return notification

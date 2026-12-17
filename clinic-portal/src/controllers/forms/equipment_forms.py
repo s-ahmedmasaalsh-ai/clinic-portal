@@ -11,7 +11,11 @@ from wtforms import (
 )
 from wtforms.validators import DataRequired, Length, NumberRange, Optional
 
-from src.models.entities.support import EQUIPMENT_URGENCIES, EquipmentStatus
+from src.models.entities.support import (
+    EQUIPMENT_URGENCIES,
+    MAX_EQUIPMENT_QUANTITY,
+    EquipmentStatus,
+)
 
 
 class EquipmentRequestForm(FlaskForm):
@@ -21,7 +25,10 @@ class EquipmentRequestForm(FlaskForm):
     )
     quantity = IntegerField(
         "Quantity",
-        validators=[DataRequired(), NumberRange(min=1)],
+        validators=[
+            DataRequired(),
+            NumberRange(min=1, max=MAX_EQUIPMENT_QUANTITY),
+        ],
     )
     urgency = SelectField(
         "Urgency",

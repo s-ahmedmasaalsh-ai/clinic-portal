@@ -93,6 +93,10 @@ class AuthService:
         """
         email = (email or "").strip().lower()
         user = self.users.find_by_email(email)
+        if user is not None:
+            # Serialize authentication state changes for this account. The
+            # refresh also picks up suspension or lock changes made meanwhile.
+            user = self.users.lock_by_id(user.id)
         now = datetime.utcnow()
 
         if user is None:

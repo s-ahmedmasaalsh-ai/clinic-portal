@@ -25,6 +25,12 @@ from src.models.services.scheduling_service import SchedulingService
 appointment_bp = Blueprint("appointment", __name__)
 
 
+@appointment_bp.after_request
+def no_store(response):
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def _int_arg(value):
     try:
         number = int(value)

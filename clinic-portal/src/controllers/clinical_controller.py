@@ -66,6 +66,7 @@ def consultation(appointment_id):
             appointment=appointment,
             report=report,
             form=form,
+            report_allowed=service.can_save_report(appointment),
             error_message=error_message,
         ),
         status,

@@ -1,5 +1,5 @@
-from flask import Flask, redirect, render_template, url_for
-from flask_login import current_user, login_required
+from flask import Flask, g, redirect, render_template, session, url_for
+from flask_login import current_user, login_required, logout_user
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -53,11 +53,27 @@ def create_app(config_object=Config):
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Please log in first."
 
+    @app.before_request
+    def reject_inactive_account():
+        """Do not let an existing session survive account suspension."""
+        # An outer app context can retain Flask-Login's request-local user
+        # cache. Refresh it before authorizing this request.
+        g.pop("_login_user", None)
+        if current_user.is_authenticated and not current_user.is_active:
+            logout_user()
+            session.clear()
+
     @login_manager.user_loader
     def load_user(user_id):
         """Flask-Login يستخدمها لتحميل المستخدم من الـ session."""
         try:
-            return db.session.get(User, int(user_id))
+            # Refresh the row so account-status changes made by another
+            # request/session are visible before this request is authorized.
+            return db.session.execute(
+                db.select(User)
+                .where(User.id == int(user_id))
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
         except (TypeError, ValueError):
             return None
 
