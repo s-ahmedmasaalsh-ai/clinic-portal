@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "components/form.html" import text_field %}
+{% block title %}Issue prescription · Clinic Portal{% endblock %}
+{% block content %}
+<section class="card">
+    <h2>Issue prescription · Visit #{{ appointment_id }}</h2>
+    <p><a href="{{ url_for('clinical.consultation', appointment_id=appointment_id) }}">Back to consultation</a></p>
+    {% if error_message %}<p class="inline-error" role="alert">{{ error_message }}</p>{% endif %}
+    {% if form and catalogue %}
+        <p>Choose each medicine only once. Quantities are in dispensing units.</p>
+        <form method="post" data-prescription-form data-max-items="{{ max_items }}">
+            {{ form.hidden_tag() }}
+            <div data-prescription-lines>
+                {% for row in form.items %}
+                    <fieldset data-prescription-line>
+                        <legend>Medicine line</legend>
+                        {{ text_field(row.medicine_id) }}
+                        {{ text_field(row.dose) }}
+                        {{ text_field(row.duration_days) }}
+                        {{ text_field(row.quantity) }}
+                        <button type="button" class="btn" data-remove-medicine hidden>Remove line</button>
+                    </fieldset>
+                {% endfor %}
+            </div>
+            <button type="button" class="btn" data-add-medicine hidden>Add medicine line</button>
+            <button type="submit" class="btn btn--primary">Send to pharmacy</button>
+        </form>
+        <script defer src="{{ url_for('static', filename='js/prescription.js') }}"></script>
+    {% elif form %}
+        <p>There are no active medicines in the catalogue.</p>
+    {% endif %}
+</section>
+{% endblock %}

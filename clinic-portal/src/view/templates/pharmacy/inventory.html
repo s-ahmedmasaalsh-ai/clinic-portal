@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "components/form.html" import field_errors, text_field %}
+{% block title %}Medicine inventory · Clinic Portal{% endblock %}
+{% block content %}
+<section class="card">
+    <h2>Medicine inventory</h2>
+    {% if error_message %}<p class="inline-error" role="alert">{{ error_message }}</p>{% endif %}
+    <h3>Add a medicine</h3>
+    <form method="post" action="{{ url_for('pharmacy.inventory') }}">
+        {{ add_form.hidden_tag() }}
+        {{ text_field(add_form.name) }}
+        {{ text_field(add_form.stock_quantity) }}
+        <button type="submit" class="btn btn--primary">Add medicine</button>
+    </form>
+</section>
+<section class="card">
+    <h3>Catalogue</h3>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Medicine</th><th>Current stock</th><th>Status</th><th>Update stock</th><th>Remove from catalogue</th></tr></thead>
+            <tbody>
+                {% for medicine in medicines %}
+                    <tr>
+                        <td>{{ medicine.name }}</td>
+                        <td>{{ medicine.stock_quantity }}</td>
+                        <td>{{ 'Active' if medicine.is_active else 'Inactive' }}</td>
+                        {% if medicine.is_active %}
+                            {% set stock_form = stock_forms[medicine.id] %}
+                            {% set remove_form = remove_forms[medicine.id] %}
+                            <td>
+                                <form method="post" action="{{ url_for('pharmacy.change_stock', medicine_id=medicine.id) }}">
+                                    {{ stock_form.hidden_tag() }}
+                                    {{ field_errors(stock_form.version) }}
+                                    {{ text_field(stock_form.stock_quantity) }}
+                                    <button class="btn" type="submit">Update</button>
+                                </form>
+                            </td>
+                            <td>
+                                <form method="post" action="{{ url_for('pharmacy.deactivate_medicine', medicine_id=medicine.id) }}">
+                                    {{ remove_form.hidden_tag() }}
+                                    {{ field_errors(remove_form.version) }}
+                                    <button class="btn" type="submit">Deactivate</button>
+                                </form>
+                            </td>
+                        {% else %}<td colspan="2">Retained for prescription history</td>{% endif %}
+                    </tr>
+                {% else %}<tr><td colspan="5">No medicines.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

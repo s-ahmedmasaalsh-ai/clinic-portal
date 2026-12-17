@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% block title %}Patient history · Clinic Portal{% endblock %}
+{% block content %}
+<h2>History · Patient #{{ patient_id }}</h2>
+<section class="card">
+    <h3>Visit reports</h3>
+    {% for report in history.records.reports %}
+        <article>
+            <h4>{{ report.published_at.strftime('%Y-%m-%d %H:%M') }} · Visit #{{ report.appointment_id }}</h4>
+            <p><strong>Severity:</strong> {{ report.severity }}</p>
+            <p><strong>Diagnosis:</strong> {{ report.diagnosis }}</p>
+            <p><strong>Notes:</strong> {{ report.notes }}</p>
+        </article>
+    {% else %}<p>No visit reports.</p>{% endfor %}
+</section>
+<section class="card">
+    <h3>Prescriptions</h3>
+    {% for rx in history.records.prescriptions %}
+        <article>
+            <h4>{{ rx.issued_at.strftime('%Y-%m-%d %H:%M') }} · Prescription #{{ rx.id }} {{ status_badge(rx.status) }}</h4>
+            <ul>
+                {% for item in rx.items %}
+                    <li>{{ item.medicine.name }} · {{ item.dose }} · {{ item.duration_days }} days · {{ item.dispensed_quantity }}/{{ item.quantity }} dispensed</li>
+                {% endfor %}
+            </ul>
+        </article>
+    {% else %}<p>No prescriptions.</p>{% endfor %}
+</section>
+<section class="card">
+    <h3>Published lab results</h3>
+    {% if history.lab_results is none %}
+        <p>Lab results are not connected yet.</p>
+    {% else %}
+        <ul>
+            {% for result in history.lab_results %}
+                <li>{{ result.published_at.strftime('%Y-%m-%d %H:%M') }} · {{ result.test_name }}: {{ result.summary }}</li>
+            {% else %}<li>No published lab results.</li>{% endfor %}
+        </ul>
+    {% endif %}
+</section>
+{% endblock %}
