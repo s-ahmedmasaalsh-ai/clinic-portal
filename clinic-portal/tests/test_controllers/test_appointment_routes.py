@@ -320,6 +320,7 @@ def test_patient_and_doctor_views_empty_populated_and_isolated(client, app, clin
             duration_minutes=30,
         )
         db.session.commit()
+        appointment_id = appt.id
 
     mine = client.get("/patient/appointments")
     assert clinic["doctor"].user.name.encode() in mine.data
@@ -333,16 +334,10 @@ def test_patient_and_doctor_views_empty_populated_and_isolated(client, app, clin
     assert b"MyOwnReason" in doc_page.data
     assert b"ConfidentialStrangerReason" not in doc_page.data
 
-    assert b"/clinical/consultation/" not in doc_page.data
+    assert f"/clinical/consultation/{appointment_id}".encode() in doc_page.data
 
 
-def test_doctor_view_shows_consultation_link_only_when_clinical_registered(
-    app, client, clinic
-):
-    @app.route("/clinical/consultation/<int:appt_id>", endpoint="clinical.consultation")
-    def _stub_consultation(appt_id):
-        return f"consult {appt_id}"
-
+def test_doctor_view_consultation_link_opens_real_report_form(app, client, clinic):
     with app.app_context():
         appt = create_request(clinic["patient"], clinic["doctor"])
         appt.confirm(
@@ -351,13 +346,16 @@ def test_doctor_view_shows_consultation_link_only_when_clinical_registered(
             duration_minutes=30,
         )
         db.session.commit()
+        appointment_id = appt.id
         from src.models.entities.user import User
 
         doctor_email = db.session.get(User, clinic["doctor"].user_id).email
     login(client, doctor_email)
 
     page = client.get("/doctor/appointments")
-    assert b"/clinical/consultation/" in page.data
+    url = f"/clinical/consultation/{appointment_id}"
+    assert url.encode() in page.data
+    assert b"Save report and complete visit" in client.get(url).data
 
 
 def test_notification_routes_mark_read_and_forbid_other_users(client, app, clinic):

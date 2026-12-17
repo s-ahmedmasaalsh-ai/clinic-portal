@@ -30,3 +30,11 @@
 
 9. **Fix for `@clinic.test` demo logins.**
    WTForms `Email()` uses `email-validator` 2.x, which rejects `.test` domains by default, so none of the seeded demo accounts could log in. `PortalEmail` allows reserved test domains when `ALLOW_RESERVED_TLD_EMAILS=true` (set to `false` in production).
+
+## Clinical / Pharmacy — FR9–FR14
+
+- Diagnosis is mandatory alongside severity and notes (SDD Fig. 4.5 and SRS UC9). One report per appointment (SDD Fig. 4.14), one prescription per report (SRS class diagram). Follow-up uses the same unique appointment key as the report to preserve the scheduling contract.
+- FR13 finalizes once from `New` (UC13). Full, partial or zero quantities give the three final status labels. An invalid debit rolls back; the pharmacist must resubmit the actual available quantities, including explicit zero for unavailable items. Partial or unavailable outcomes notify the author. The clinical stock ledger records per-line debits; inventory corrections change the current quantity with optimistic version checking. See [the integration contract](integration_contract.md) for transaction details and tested databases.
+- Medicine remove means deactivate (SDD §4.4); no hard delete or renaming, so issued lines retain their catalogue references. The new revision only creates clinical/pharmacy tables and leaves scheduling tables intact.
+- FR11 Lab and FR20 view are integration dependencies, not replacement implementations.
+- Proposed FR23 is **not implemented**. If approved, add a patient-owned aggregate, scoped read/write services using the existing doctor–patient guard, and WTForms/CSRF for patient writes in a separate change. See the [proposed addendum](srs_addendum.md); no changes to the original SRS/SDD PDFs.

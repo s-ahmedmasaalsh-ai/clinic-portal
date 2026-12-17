@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "components/form.html" import text_field %}
+{% from "components/badge.html" import status_badge %}
+{% block title %}Consultation · Clinic Portal{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <h2>Consultation #{{ appointment.id }} · {{ appointment.patient.name }}</h2>
+    <p>{{ status_badge(appointment.status) }}</p>
+    <a class="btn" href="{{ url_for('clinical.patient_history', patient_id=appointment.patient_id) }}">Patient history</a>
+</section>
+<section class="card">
+    <h3>Visit report</h3>
+    {% if error_message %}<p class="inline-error" role="alert">{{ error_message }}</p>{% endif %}
+    {% if report %}
+        <dl>
+            <dt>Severity</dt><dd>{{ report.severity }}</dd>
+            <dt>Diagnosis</dt><dd>{{ report.diagnosis }}</dd>
+            <dt>Notes</dt><dd>{{ report.notes }}</dd>
+            <dt>Follow-up requested</dt><dd>{{ 'Yes' if report.follow_up_needed else 'No' }}</dd>
+        </dl>
+        {% if report.prescription %}
+            <p>Prescription #{{ report.prescription.id }}: {{ status_badge(report.prescription.status) }}</p>
+        {% else %}
+            <a class="btn btn--primary" href="{{ url_for('clinical.prescription', appointment_id=appointment.id) }}">Issue prescription</a>
+        {% endif %}
+    {% elif appointment.status == 'Confirmed' %}
+        <form method="post">
+            {{ form.hidden_tag() }}
+            {{ text_field(form.severity) }}
+            {{ text_field(form.diagnosis) }}
+            {{ text_field(form.notes) }}
+            {{ text_field(form.follow_up_needed) }}
+            {{ text_field(form.interval_days) }}
+            <button type="submit" class="btn btn--primary">Save report and complete visit</button>
+        </form>
+    {% else %}
+        <p>Only confirmed appointments can receive a report.</p>
+    {% endif %}
+</section>
+{% endblock %}
