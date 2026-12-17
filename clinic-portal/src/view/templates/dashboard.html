@@ -20,11 +20,23 @@
                 <p>Track pending requests and view confirmed upcoming visits.</p>
                 <a class="btn" href="{{ url_for('appointment.patient_appointments') }}">View appointments</a>
             </article>
+            <article class="card">
+                <h3>My records</h3>
+                <p>Review your visit reports, prescriptions, and published lab results.</p>
+                <a class="btn" href="{{ url_for('patient_records.my_records') }}">Open medical records</a>
+            </article>
         {% elif user.role == ROLE_DOCTOR %}
             <article class="card">
                 <h3>My schedule</h3>
                 <p>Review upcoming and past appointments and your daily calendar.</p>
                 <a class="btn btn--primary" href="{{ url_for('appointment.doctor_appointments') }}">Open schedule</a>
+            </article>
+            <article class="card">
+                <h3>Lab and equipment</h3>
+                <p>Request tests and equipment, and check equipment service dates.</p>
+                <a class="btn" href="{{ url_for('lab.request_lab') }}">Lab requests</a>
+                <a class="btn" href="{{ url_for('equipment.request_item') }}">Equipment requests</a>
+                <a class="btn" href="{{ url_for('equipment.asset_availability') }}">Equipment status</a>
             </article>
         {% elif user.role == ROLE_ADMIN %}
             <article class="card">
@@ -32,11 +44,29 @@
                 <p>Place patient requests and doctor follow-ups on the doctor's calendar.</p>
                 <a class="btn btn--primary" href="{{ url_for('appointment.admin_schedule') }}">Open queue &amp; calendar</a>
             </article>
+            <article class="card">
+                <h3>Audit log</h3>
+                <p>Review recorded clinic actions and export filtered entries.</p>
+                <a class="btn" href="{{ url_for('audit.audit_log') }}">Open audit log</a>
+            </article>
         {% elif user.role == ROLE_PHARMACIST %}
             <article class="card">
                 <h3>Pharmacy</h3>
                 <a class="btn btn--primary" href="{{ url_for('pharmacy.queue') }}">Open queue</a>
                 <a class="btn" href="{{ url_for('pharmacy.inventory') }}">Manage inventory</a>
+            </article>
+        {% elif user.role == ROLE_LAB_TECHNICIAN %}
+            <article class="card">
+                <h3>Lab queue</h3>
+                <p>Process specimens and publish test results.</p>
+                <a class="btn btn--primary" href="{{ url_for('lab.queue') }}">Open lab queue</a>
+            </article>
+        {% elif user.role == ROLE_EQUIPMENT_MANAGER %}
+            <article class="card">
+                <h3>Equipment</h3>
+                <p>Manage equipment requests, assets, calibration, and maintenance.</p>
+                <a class="btn btn--primary" href="{{ url_for('equipment.queue') }}">Open requests</a>
+                <a class="btn" href="{{ url_for('equipment.assets') }}">Manage assets</a>
             </article>
         {% else %}
             <article class="card">
