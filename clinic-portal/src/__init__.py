@@ -2,13 +2,15 @@ from flask import Flask, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
-from src.controllers.forms.auth_forms import LogoutForm
+
 from src.config import Config
+from src.controllers.forms.auth_forms import LogoutForm
 from src.extensions import csrf, db, login_manager, migrate
-from src.controllers.forms.auth_forms import LoginForm
 from src.models.entities.user import (
     ROLE_ADMIN,
     ROLE_DOCTOR,
+    ROLE_EQUIPMENT_MANAGER,
+    ROLE_LAB_TECHNICIAN,
     ROLE_PATIENT,
     ROLE_PHARMACIST,
     User,
@@ -25,10 +27,10 @@ def create_app(config_object=Config):
     """Application factory: إنشاء التطبيق وربط الإضافات والـ blueprints."""
 
     app = Flask(
-    __name__,
-    template_folder="view/templates",
-    static_folder="view/static",
-)
+        __name__,
+        template_folder="view/templates",
+        static_folder="view/static",
+    )
     app.config.from_object(config_object)
 
     if app.config.get("BEHIND_PROXY"):
@@ -38,9 +40,7 @@ def create_app(config_object=Config):
 
     # نرفض تشغيل التطبيق بمفتاح جلسة غير مضبوط.
     if not app.config.get("SECRET_KEY"):
-        raise RuntimeError(
-            "SECRET_KEY is required. Set it in .env or environment."
-        )
+        raise RuntimeError("SECRET_KEY is required. Set it in .env or environment.")
 
     db.init_app(app)
     with app.app_context():
@@ -61,20 +61,24 @@ def create_app(config_object=Config):
         except (TypeError, ValueError):
             return None
 
-    # تأكد من استيراد كل موديلات الأعضاء قبل تشغيل migrations.
-    from src.models.entities import appointment
-    from src.models.entities import clinical, pharmacy
-
+    # Importing the blueprints loads the ORM models before migration commands run.
     from src.controllers.appointment_controller import appointment_bp
+    from src.controllers.audit_controller import audit_bp
     from src.controllers.auth_controller import auth_bp
-
     from src.controllers.clinical_controller import clinical_bp
+    from src.controllers.equipment_controller import equipment_bp
+    from src.controllers.lab_controller import lab_bp
+    from src.controllers.patient_records_controller import patient_records_bp
     from src.controllers.pharmacy_controller import pharmacy_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(appointment_bp)
     app.register_blueprint(clinical_bp)
     app.register_blueprint(pharmacy_bp)
+    app.register_blueprint(lab_bp)
+    app.register_blueprint(equipment_bp)
+    app.register_blueprint(audit_bp)
+    app.register_blueprint(patient_records_bp)
 
     @app.context_processor
     def inject_layout_context():
@@ -93,6 +97,8 @@ def create_app(config_object=Config):
             "ROLE_DOCTOR": ROLE_DOCTOR,
             "ROLE_PATIENT": ROLE_PATIENT,
             "ROLE_PHARMACIST": ROLE_PHARMACIST,
+            "ROLE_LAB_TECHNICIAN": ROLE_LAB_TECHNICIAN,
+            "ROLE_EQUIPMENT_MANAGER": ROLE_EQUIPMENT_MANAGER,
         }
 
     @app.route("/")

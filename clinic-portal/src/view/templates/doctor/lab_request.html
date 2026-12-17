@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Lab requests · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Request a lab test</h2>
+        <p>Choose one of your appointments and send the test to the lab team.</p>
+    </section>
+
+    <section class="card">
+        {% if not form.appointment_id.choices|length > 1 %}
+            <p class="empty-state">No active or completed appointments are available for a lab request.</p>
+        {% else %}
+            <form method="post" action="{{ url_for('lab.request_lab') }}">
+                {{ form.hidden_tag() }}
+                <div class="form-field{% if form.appointment_id.errors %} form-field--invalid{% endif %}">
+                    {{ form.appointment_id.label }}
+                    {{ form.appointment_id() }}
+                    {{ field_errors(form.appointment_id) }}
+                </div>
+                <div class="form-field{% if form.test_name.errors %} form-field--invalid{% endif %}">
+                    {{ form.test_name.label }}
+                    {{ form.test_name() }}
+                    {{ field_errors(form.test_name) }}
+                </div>
+                <div class="form-field{% if form.urgency.errors %} form-field--invalid{% endif %}">
+                    {{ form.urgency.label }}
+                    {{ form.urgency() }}
+                    {{ field_errors(form.urgency) }}
+                </div>
+                <div class="form-field{% if form.notes.errors %} form-field--invalid{% endif %}">
+                    {{ form.notes.label }}
+                    {{ form.notes() }}
+                    {{ field_errors(form.notes) }}
+                </div>
+                {% if error_message %}<div class="inline-error" role="alert">{{ error_message }}</div>{% endif %}
+                {{ form.submit(class="btn btn--primary") }}
+            </form>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h3>My lab requests</h3>
+        {% if not requests %}
+            <p class="empty-state">No lab requests yet.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Request</th><th>Patient</th><th>Test</th><th>Urgency</th><th>Status</th><th>Result</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in requests %}
+                            <tr>
+                                <td>#{{ item.id }}</td>
+                                <td>{{ item.patient.name }}</td>
+                                <td>{{ item.test_name }}</td>
+                                <td>{{ item.urgency }}</td>
+                                <td>{{ status_badge(item.status) }}{% if item.specimen_id %}<div class="muted">Specimen {{ item.specimen_id }}</div>{% endif %}</td>
+                                <td>
+                                    {% if item.result %}
+                                        {% if item.result.is_critical %}<div class="inline-error" role="alert"><strong>CRITICAL</strong> · Urgent review requested</div>{% endif %}
+                                        <pre>{{ item.result.values_json|tojson(indent=2) }}</pre>
+                                        {% if item.result.comments %}<p>{{ item.result.comments }}</p>{% endif %}
+                                    {% else %}Not published{% endif %}
+                                    {% if item.specimen_events %}
+                                        <details><summary>Specimen custody timeline</summary>
+                                            <ol>{% for event in item.specimen_events %}<li>{{ event.event_type }} · {{ event.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ event.actor.name }}</li>{% endfor %}</ol>
+                                        </details>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

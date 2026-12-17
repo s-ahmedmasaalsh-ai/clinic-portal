@@ -19,16 +19,17 @@ from src.extensions import db
 from src.models.entities.appointment import Appointment, AppointmentStatus, WorkingHours
 from src.models.entities.pharmacy import Medicine
 from src.models.entities.user import (
-    Doctor,
     ROLE_ADMIN,
     ROLE_DOCTOR,
+    ROLE_EQUIPMENT_MANAGER,
+    ROLE_LAB_TECHNICIAN,
     ROLE_PATIENT,
     ROLE_PHARMACIST,
+    Doctor,
     Specialty,
     User,
 )
 from src.models.repositories.user_repository import UserRepository
-
 
 DEMO_PASSWORD = "DemoPassword123!"
 DEMO_VISIT_REASON = "Demo only: clinical workflow practice"
@@ -76,9 +77,7 @@ def get_or_create_doctor(name, email, specialty, room):
     user = get_or_create_user(name, email, ROLE_DOCTOR)
 
     if user.role != ROLE_DOCTOR:
-        raise ValueError(
-            f"Existing account {email} is not a doctor."
-        )
+        raise ValueError(f"Existing account {email} is not a doctor.")
 
     doctor = db.session.get(Doctor, user.id)
 
@@ -120,22 +119,36 @@ def ensure_working_hours(doctor, weekdays=range(7), start=time(9, 0), end=time(1
 def ensure_clinical_demo(admin, patient, doctor):
     for name, quantity in (("Demo Medicine A", 40), ("Demo Medicine B", 0)):
         key = name.casefold()
-        if db.session.scalar(db.select(Medicine.id).where(Medicine.name_key == key)) is None:
+        if (
+            db.session.scalar(db.select(Medicine.id).where(Medicine.name_key == key))
+            is None
+        ):
             db.session.add(Medicine(name=name, name_key=key, stock_quantity=quantity))
 
     if admin.role != ROLE_ADMIN or patient.role != ROLE_PATIENT:
         raise ValueError("Demo admin/patient accounts must have their expected roles.")
-    existing_visits = db.session.scalars(db.select(Appointment).where(
-        Appointment.doctor_id == doctor.user_id,
-        db.or_(Appointment.reason == DEMO_VISIT_REASON,
-               db.func.date(Appointment.scheduled_at) == DEMO_VISIT_TIME.date()),
-    ))
+    existing_visits = db.session.scalars(
+        db.select(Appointment).where(
+            Appointment.doctor_id == doctor.user_id,
+            db.or_(
+                Appointment.reason == DEMO_VISIT_REASON,
+                db.func.date(Appointment.scheduled_at) == DEMO_VISIT_TIME.date(),
+            ),
+        )
+    )
     end = DEMO_VISIT_TIME + timedelta(minutes=doctor.consultation_minutes)
-    if any((visit.patient_id == patient.id and visit.reason == DEMO_VISIT_REASON)
-           or visit.overlaps_interval(DEMO_VISIT_TIME, end) for visit in existing_visits):
+    if any(
+        (visit.patient_id == patient.id and visit.reason == DEMO_VISIT_REASON)
+        or visit.overlaps_interval(DEMO_VISIT_TIME, end)
+        for visit in existing_visits
+    ):
         return
-    visit = Appointment(patient_id=patient.id, doctor_id=doctor.user_id,
-                        reason=DEMO_VISIT_REASON, status=AppointmentStatus.REQUESTED)
+    visit = Appointment(
+        patient_id=patient.id,
+        doctor_id=doctor.user_id,
+        reason=DEMO_VISIT_REASON,
+        status=AppointmentStatus.REQUESTED,
+    )
     visit.confirm(DEMO_VISIT_TIME, admin.id, doctor.consultation_minutes)
     db.session.add(visit)
 
@@ -159,12 +172,30 @@ def main():
             "pharmacist@clinic.test",
             ROLE_PHARMACIST,
         )
+        get_or_create_user(
+            "Demo Lab Technician",
+            "lab-technician@clinic.test",
+            ROLE_LAB_TECHNICIAN,
+        )
+        get_or_create_user(
+            "Demo Equipment Manager",
+            "equipment-manager@clinic.test",
+            ROLE_EQUIPMENT_MANAGER,
+        )
 
-        patient = get_or_create_user("Demo Patient", "patient@clinic.test", ROLE_PATIENT)
+        patient = get_or_create_user(
+            "Demo Patient", "patient@clinic.test", ROLE_PATIENT
+        )
 
-        doctor1 = get_or_create_doctor("Dr. Ahmed", "doctor1@clinic.test", cardiology, "A101")
-        doctor2 = get_or_create_doctor("Dr. Sara", "doctor2@clinic.test", dermatology, "A102")
-        doctor3 = get_or_create_doctor("Dr. Mona", "doctor3@clinic.test", pediatrics, "A103")
+        doctor1 = get_or_create_doctor(
+            "Dr. Ahmed", "doctor1@clinic.test", cardiology, "A101"
+        )
+        doctor2 = get_or_create_doctor(
+            "Dr. Sara", "doctor2@clinic.test", dermatology, "A102"
+        )
+        doctor3 = get_or_create_doctor(
+            "Dr. Mona", "doctor3@clinic.test", pediatrics, "A103"
+        )
 
         for doctor in (doctor1, doctor2, doctor3):
             ensure_working_hours(doctor)
@@ -175,6 +206,8 @@ def main():
         print("Demo users, specialties, and doctor working hours are ready.")
         print(f"Demo password: {DEMO_PASSWORD}")
         print("Demo medicine catalogue and clinical practice visit are ready.")
+        print("Lab technician: lab-technician@clinic.test")
+        print("Equipment manager: equipment-manager@clinic.test")
 
 
 if __name__ == "__main__":

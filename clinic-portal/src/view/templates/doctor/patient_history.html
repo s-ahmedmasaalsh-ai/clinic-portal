@@ -34,7 +34,16 @@
     {% else %}
         <ul>
             {% for result in history.lab_results %}
-                <li>{{ result.published_at.strftime('%Y-%m-%d %H:%M') }} · {{ result.test_name }}: {{ result.summary }}</li>
+                <li>
+                    {{ result.published_at.strftime('%Y-%m-%d %H:%M') }} · {{ result.test_name }}: {{ result.summary }}
+                    {% if result.is_critical %}<strong class="inline-error" role="alert">CRITICAL — urgent review required.</strong>{% endif %}
+                    {% if result.specimen_id %}<div class="muted">Specimen ID: {{ result.specimen_id }}</div>{% endif %}
+                    {% if result.specimen_timeline %}
+                        <details><summary>Specimen custody timeline</summary>
+                            <ol>{% for event in result.specimen_timeline %}<li>{{ event.event_type }} · {{ event.created_at.strftime('%Y-%m-%d %H:%M') }}</li>{% endfor %}</ol>
+                        </details>
+                    {% endif %}
+                </li>
             {% else %}<li>No published lab results.</li>{% endfor %}
         </ul>
     {% endif %}
