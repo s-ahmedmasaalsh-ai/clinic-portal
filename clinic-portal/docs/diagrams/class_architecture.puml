@@ -2,6 +2,7 @@
 ' High-level class diagram for the architecture bonus implementation.
 skinparam packageStyle rectangle
 skinparam classAttributeIconSize 0
+skinparam backgroundColor white
 
 title Clinic Portal — Application and Domain Architecture
 
@@ -48,7 +49,7 @@ package "Services / Patterns" {
   DemoEmailValidationStrategy ..|> EmailValidationStrategy
   PublicEmailValidationStrategy ..|> EmailValidationStrategy
 
-  interface PublishedLabResults <<port>> {
+  interface PublishedLabResults <<optional port; currently unbound>> {
     +list_published_results(doctor, patient_id)
   }
   class PublishedLabResultsAdapter <<Adapter>> {
@@ -61,9 +62,14 @@ package "Services / Patterns" {
     +summary: str
     +published_at: datetime
   }
-  interface LabResultsProvider <<external>> {
+  interface LabResultsProvider <<contract only; no binding>> {
     +list_published_results(doctor, patient_id): Sequence[object]
   }
+  note right of LabResultsProvider
+    No concrete Lab provider is registered.
+    This is an optional extension contract,
+    not an active production integration.
+  end note
   PublishedLabResultsAdapter ..|> PublishedLabResults
   PublishedLabResultsAdapter o--> LabResultsProvider : wraps provider records
   PublishedLabResultsAdapter ..> PublishedLabResult : normalizes to
@@ -83,12 +89,20 @@ package "Repositories / Persistence" {
   class MedicineRepository
   class PrescriptionRepository
   class NotificationRepository
+  class AppointmentNotificationAdapter <<Adapter>> {
+    +add_notification(user_id, title, body)
+    +list_notifications(user_id, unread_only)
+    +count_unread(user_id)
+    +get_notification(notification_id, user_id)
+  }
   class SQLAlchemyExtension <<Flask extension>>
   UserRepository --|> BaseRepository
   AppointmentRepository --|> BaseRepository
   MedicineRepository --|> BaseRepository
   PrescriptionRepository --|> BaseRepository
   NotificationRepository --|> BaseRepository
+  AppointmentRepository *--> AppointmentNotificationAdapter : legacy notification API
+  AppointmentNotificationAdapter --> NotificationRepository : translates calls
 }
 
 AuthBlueprint --> PortalEmail
