@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 
-from flask import Flask, redirect, render_template, url_for
-from flask_login import current_user, login_required
+from flask import Flask, g, redirect, render_template, session, url_for
+from flask_login import current_user, login_required, logout_user
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -18,6 +18,8 @@ from src.extensions import csrf, db, login_manager, migrate
 from src.models.entities.user import (
     ROLE_ADMIN,
     ROLE_DOCTOR,
+    ROLE_EQUIPMENT_MANAGER,
+    ROLE_LAB_TECHNICIAN,
     ROLE_PATIENT,
     ROLE_PHARMACIST,
 )
@@ -63,22 +65,31 @@ def _validate_config(app):
 
 
 def _load_user(user_id):
-    """Flask-Login loader; the repository uses the current app's DB session."""
+    """Flask-Login loader; refresh the active user through its repository."""
     try:
-        return UserRepository().get_by_id(int(user_id))
+        return UserRepository().get_by_id(int(user_id), refresh=True)
     except (TypeError, ValueError):
         return None
 
 
-def create_app(config_object=None):
-    """Application factory with environment validation and app-scoped services."""
+def create_app(config_name=None, *, config_object=None):
+    """Create an app from a named profile or legacy config object/mapping.
+
+    ``config_name`` accepts ``development``, ``testing`` or ``production``;
+    passing a config class/object or mapping remains supported for existing callers.
+    ``config_object`` is retained as a keyword-only compatibility alias.
+    """
+    if config_object is not None:
+        if config_name is not None:
+            raise TypeError("Pass either config_name or config_object, not both.")
+        config_name = config_object
 
     app = Flask(
         __name__,
         template_folder="view/templates",
         static_folder="view/static",
     )
-    _load_config(app, config_object)
+    _load_config(app, config_name)
     _validate_config(app)
 
     if app.config.get("BEHIND_PROXY"):
@@ -98,9 +109,17 @@ def create_app(config_object=None):
     login_manager.login_message = "Please log in first."
     login_manager.user_loader(_load_user)
 
+    @app.before_request
+    def reject_inactive_account():
+        """Refresh the session user so account suspension takes effect promptly."""
+        g.pop("_login_user", None)
+        if current_user.is_authenticated and not current_user.is_active:
+            logout_user()
+            session.clear()
+
     # Import every model module before migrations inspect SQLAlchemy metadata.
     from src.models.entities import appointment  # noqa: F401
-    from src.models.entities import clinical, pharmacy  # noqa: F401
+    from src.models.entities import clinical, pharmacy, support, user  # noqa: F401
 
     with app.app_context():
         if db.engine.dialect.name == "sqlite":
@@ -125,6 +144,8 @@ def create_app(config_object=None):
             "ROLE_DOCTOR": ROLE_DOCTOR,
             "ROLE_PATIENT": ROLE_PATIENT,
             "ROLE_PHARMACIST": ROLE_PHARMACIST,
+            "ROLE_LAB_TECHNICIAN": ROLE_LAB_TECHNICIAN,
+            "ROLE_EQUIPMENT_MANAGER": ROLE_EQUIPMENT_MANAGER,
         }
 
     @app.route("/")

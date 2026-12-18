@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Equipment requests · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Request equipment</h2>
+        <p>Send a clinic or patient equipment request to the equipment manager.</p>
+    </section>
+
+    <section class="card">
+        <form method="post" action="{{ url_for('equipment.request_item') }}">
+            {{ form.hidden_tag() }}
+            <div class="form-field{% if form.item_name.errors %} form-field--invalid{% endif %}">
+                {{ form.item_name.label }}
+                {{ form.item_name() }}
+                {{ field_errors(form.item_name) }}
+            </div>
+            <div class="form-field{% if form.quantity.errors %} form-field--invalid{% endif %}">
+                {{ form.quantity.label }}
+                {{ form.quantity(min=1) }}
+                {{ field_errors(form.quantity) }}
+            </div>
+            <div class="form-field{% if form.urgency.errors %} form-field--invalid{% endif %}">
+                {{ form.urgency.label }}
+                {{ form.urgency() }}
+                {{ field_errors(form.urgency) }}
+            </div>
+            <div class="form-field{% if form.patient_id.errors %} form-field--invalid{% endif %}">
+                {{ form.patient_id.label }}
+                {{ form.patient_id() }}
+                {{ field_errors(form.patient_id) }}
+            </div>
+            {% if error_message %}<div class="inline-error" role="alert">{{ error_message }}</div>{% endif %}
+            {{ form.submit(class="btn btn--primary") }}
+        </form>
+    </section>
+
+    <section class="card">
+        <h3>My equipment requests</h3>
+        {% if not requests %}
+            <p class="empty-state">No equipment requests yet.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Request</th><th>Item</th><th>Patient</th><th>Quantity</th><th>Urgency</th><th>Status</th><th>Note</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in requests %}
+                            <tr>
+                                <td>#{{ item.id }}</td>
+                                <td>{{ item.item_name }}</td>
+                                <td>{{ item.patient.name if item.patient else 'Clinic-wide' }}</td>
+                                <td>{{ item.quantity }}</td>
+                                <td>{{ item.urgency }}</td>
+                                <td>{{ status_badge(item.status) }}</td>
+                                <td>{{ item.manager_note or '—' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

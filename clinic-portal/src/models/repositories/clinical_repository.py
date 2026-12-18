@@ -39,6 +39,10 @@ class ClinicalRepository:
         return follow_up
 
     @staticmethod
+    def flush():
+        db.session.flush()
+
+    @staticmethod
     def list_reports(patient_id):
         stmt = (
             db.select(VisitReport)

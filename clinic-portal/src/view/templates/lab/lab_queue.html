@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Lab queue · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Lab requests</h2>
+        <p>Update each request in order and publish the result when testing is complete.</p>
+    </section>
+
+    {% if error_message %}<div class="inline-error" role="alert">{{ error_message }}</div>{% endif %}
+
+    {% if not requests %}
+        <section class="card empty-state">There are no lab requests.</section>
+    {% else %}
+        {% for item in requests %}
+            <section class="card">
+                <div class="page-heading--split">
+                    <div>
+                        <h3>{{ item.test_name }} · request #{{ item.id }}</h3>
+                        <p>{{ item.patient.name }} · requested by Dr. {{ item.doctor.user.name }}</p>
+                    </div>
+                    {{ status_badge(item.status) }}
+                </div>
+                <dl class="meta-list">
+                    <div><dt>Urgency</dt><dd>{{ item.urgency }}</dd></div>
+                    <div><dt>Appointment</dt><dd>#{{ item.appointment_id }}</dd></div>
+                    <div><dt>Requested</dt><dd>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</dd></div>
+                    {% if item.specimen_id %}<div><dt>Specimen ID</dt><dd>{{ item.specimen_id }}</dd></div>{% endif %}
+                </dl>
+                {% if item.notes %}<p><strong>Doctor's note:</strong> {{ item.notes }}</p>{% endif %}
+                {% if item.specimen_events %}
+                    <h4>Specimen custody timeline</h4>
+                    <ol class="timeline">
+                        {% for event in item.specimen_events %}
+                            <li><strong>{{ event.event_type }}</strong> · {{ event.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ event.actor.name }}{% if event.notes %}<div class="muted">{{ event.notes }}</div>{% endif %}</li>
+                        {% endfor %}
+                    </ol>
+                {% endif %}
+
+                {% if status_forms[item.id] %}
+                    <form method="post" action="{{ url_for('lab.update_status', request_id=item.id) }}" class="inline-form">
+                        {{ status_forms[item.id].hidden_tag() }}
+                        {% if item.status == 'Requested' %}
+                            <div class="form-field{% if status_forms[item.id].specimen_id.errors %} form-field--invalid{% endif %}">
+                                {{ status_forms[item.id].specimen_id.label }}
+                                {{ status_forms[item.id].specimen_id() }}
+                                {{ field_errors(status_forms[item.id].specimen_id) }}
+                            </div>
+                        {% endif %}
+                        {{ status_forms[item.id].submit(class="btn") }}
+                    </form>
+                {% endif %}
+
+                {% if item.status == 'In Progress' %}
+                    <form method="post" action="{{ url_for('lab.publish_result', request_id=item.id) }}">
+                        {{ result_forms[item.id].hidden_tag() }}
+                        <div class="form-field{% if result_forms[item.id].values_json.errors %} form-field--invalid{% endif %}">
+                            {{ result_forms[item.id].values_json.label }}
+                            {{ result_forms[item.id].values_json(placeholder='{"hemoglobin": "13.5", "unit": "g/dL"}') }}
+                            {{ field_errors(result_forms[item.id].values_json) }}
+                        </div>
+                        <div class="form-field{% if result_forms[item.id].comments.errors %} form-field--invalid{% endif %}">
+                            {{ result_forms[item.id].comments.label }}
+                            {{ result_forms[item.id].comments() }}
+                            {{ field_errors(result_forms[item.id].comments) }}
+                        </div>
+                        <div class="form-field">
+                            {{ result_forms[item.id].is_critical() }}
+                            {{ result_forms[item.id].is_critical.label }}
+                        </div>
+                        {{ result_forms[item.id].submit(class="btn btn--primary") }}
+                    </form>
+                {% endif %}
+
+                {% if item.result %}
+                    <h4>Published result</h4>
+                    {% if item.result.is_critical %}<div class="inline-error" role="alert"><strong>CRITICAL:</strong> urgent doctor review was requested.</div>{% endif %}
+                    <pre>{{ item.result.values_json|tojson(indent=2) }}</pre>
+                    {% if item.result.comments %}<p>{{ item.result.comments }}</p>{% endif %}
+                    <p class="muted">{{ item.result.published_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                {% endif %}
+            </section>
+        {% endfor %}
+    {% endif %}
+{% endblock %}

@@ -10,7 +10,12 @@
         'Open': 'pending',
         'Dispensed': 'confirmed',
         'Partially Dispensed': 'pending',
-        'Unavailable': 'cancelled'
+        'Unavailable': 'cancelled',
+        'Overdue': 'cancelled',
+        'Due today': 'pending',
+        'Due soon': 'pending',
+        'Scheduled': 'confirmed',
+        'Unscheduled': 'neutral'
     }.get(status, 'neutral') -%}
     <span class="badge badge--{{ tone }}">{{ status }}</span>
 {%- endmacro %}

@@ -8,7 +8,7 @@ title Clinic Portal — Application and Domain Architecture
 
 package "Application Factory / Configuration" {
   class create_app <<factory>> {
-    +create_app(config_object=None): Flask
+    +create_app(config_name=None, config_object=None): Flask
   }
   class Config
   class DevelopmentConfig
@@ -31,6 +31,10 @@ package "HTTP / Domain Blueprints" {
   class AppointmentBlueprint <<Blueprint>>
   class ClinicalBlueprint <<Blueprint>>
   class PharmacyBlueprint <<Blueprint>>
+  class LabBlueprint <<Blueprint>>
+  class EquipmentBlueprint <<Blueprint>>
+  class AuditBlueprint <<Blueprint>>
+  class PatientRecordsBlueprint <<Blueprint>>
   class PortalEmail <<WTForms validator>>
 }
 
@@ -38,6 +42,12 @@ package "Services / Patterns" {
   class SchedulingService
   class ClinicalService
   class DispensingService
+  class LabService {
+    +list_published_results(doctor, patient_id)
+  }
+  class EquipmentService
+  class AuditService
+  class PatientRecordsService
   class AccessGuard
 
   interface EmailValidationStrategy <<Strategy>> {
@@ -49,8 +59,11 @@ package "Services / Patterns" {
   DemoEmailValidationStrategy ..|> EmailValidationStrategy
   PublicEmailValidationStrategy ..|> EmailValidationStrategy
 
-  interface PublishedLabResults <<optional port; currently unbound>> {
+  interface PublishedLabResults <<clinical-facing port>> {
     +list_published_results(doctor, patient_id)
+  }
+  interface LabResultsProvider <<provider contract>> {
+    +list_published_results(doctor, patient_id): Sequence[object]
   }
   class PublishedLabResultsAdapter <<Adapter>> {
     +list_published_results(doctor, patient_id)
@@ -61,19 +74,16 @@ package "Services / Patterns" {
     +test_name: str
     +summary: str
     +published_at: datetime
+    +is_critical: bool
+    +specimen_id: str
+    +specimen_timeline: tuple
   }
-  interface LabResultsProvider <<contract only; no binding>> {
-    +list_published_results(doctor, patient_id): Sequence[object]
-  }
-  note right of LabResultsProvider
-    No concrete Lab provider is registered.
-    This is an optional extension contract,
-    not an active production integration.
-  end note
+  LabService ..|> LabResultsProvider
   PublishedLabResultsAdapter ..|> PublishedLabResults
-  PublishedLabResultsAdapter o--> LabResultsProvider : wraps provider records
-  PublishedLabResultsAdapter ..> PublishedLabResult : normalizes to
-  ClinicalService --> PublishedLabResults : optional
+  PublishedLabResultsAdapter o--> LabResultsProvider : wraps LabService
+  PublishedLabResultsAdapter ..> PublishedLabResult : normalizes and retains safe metadata
+  ClinicalService --> PublishedLabResults : injected by clinical history route
+  ClinicalBlueprint --> LabService : concrete provider
 }
 
 package "Repositories / Persistence" {
@@ -89,6 +99,8 @@ package "Repositories / Persistence" {
   class MedicineRepository
   class PrescriptionRepository
   class NotificationRepository
+  class SupportRepository
+  class AuditLogRepository
   class AppointmentNotificationAdapter <<Adapter>> {
     +add_notification(user_id, title, body)
     +list_notifications(user_id, unread_only)
@@ -101,6 +113,8 @@ package "Repositories / Persistence" {
   MedicineRepository --|> BaseRepository
   PrescriptionRepository --|> BaseRepository
   NotificationRepository --|> BaseRepository
+  SupportRepository --|> BaseRepository
+  AuditLogRepository --|> BaseRepository
   AppointmentRepository *--> AppointmentNotificationAdapter : legacy notification API
   AppointmentNotificationAdapter --> NotificationRepository : translates calls
 }
@@ -109,12 +123,24 @@ AuthBlueprint --> PortalEmail
 AppointmentBlueprint --> SchedulingService
 ClinicalBlueprint --> ClinicalService
 ClinicalBlueprint --> DispensingService
+ClinicalBlueprint --> LabService : supplies concrete provider
 PharmacyBlueprint --> DispensingService
+LabBlueprint --> LabService
+EquipmentBlueprint --> EquipmentService
+AuditBlueprint --> AuditService
+PatientRecordsBlueprint --> PatientRecordsService
 SchedulingService --> AppointmentRepository
 SchedulingService --> UserRepository
 SchedulingService --> NotificationRepository
 ClinicalService --> ClinicalRepository
 ClinicalService --> AccessGuard
+LabService --> SupportRepository
+LabService --> UserRepository
+EquipmentService --> SupportRepository
+EquipmentService --> UserRepository
+AuditService --> AuditLogRepository
+PatientRecordsService --> SupportRepository
+PatientRecordsService --> ClinicalService
 AccessGuard --> AppointmentRepository : relationship query
 AccessGuard --> UserRepository : audit event
 AppointmentRepository ..> NotificationRepository : legacy notification facades

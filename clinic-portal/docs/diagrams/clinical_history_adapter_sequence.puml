@@ -1,7 +1,7 @@
 @startuml
 skinparam responseMessageBelowArrow true
 
-title Doctor history — authorization before external published-result adaptation
+title Doctor history — authorized Lab module published-result integration
 
 actor Doctor
 participant "clinical.patient_history route" as Controller
@@ -11,16 +11,12 @@ participant AppointmentRepository as Appointments
 participant UserRepository as Users
 participant ClinicalRepository as ClinicalRecords
 participant PublishedLabResultsAdapter as Adapter
-participant "Published results provider\n(app.extensions)" as Provider
+participant LabService as Provider
 database Database
 
 Doctor -> Controller: GET /clinical/patients/{patient_id}/history
-Controller -> Provider: current_app.extensions.get('published_lab_results')
-Provider --> Controller: optional provider
+Controller -> Provider: provide LabService as published-result provider
 Controller -> Service: ClinicalService(lab_results=provider).doctor_history(...)
-opt Provider is installed
-  Service -> Adapter: wrap provider in PublishedLabResultsAdapter
-end
 Service -> Guard: require_doctor_patient_access(doctor, patient_id)
 Guard -> Appointments: has_doctor_patient_appointment(doctor_id, patient_id)
 Appointments -> Database: SELECT appointment relationship
@@ -40,16 +36,18 @@ else Authorized
   ClinicalRecords --> Service: records
   Service -> Adapter: list_published_results(doctor, patient_id)
   Adapter -> Provider: list_published_results(doctor, patient_id)
-  Provider --> Adapter: provider DTOs / ORM rows / mappings
-  Adapter -> Adapter: copy display fields; normalize timestamps to UTC
+  Provider -> Database: SELECT published, authorized lab results
+  Database --> Provider: values + critical / specimen metadata
+  Provider --> Adapter: published result DTOs
+  Adapter -> Adapter: normalize timestamps and retain safe critical / custody fields
   Adapter --> Service: tuple[PublishedLabResult]
   Service --> Controller: PatientHistory
   Controller --> Doctor: render history (no-store)
 end
 
 note over Adapter,Provider
-  Adapter handles only the existing FR11 integration seam for
-  already-published results. It adds no lab workflow or FR21–FR25 feature.
+  The Lab module owns request/result workflows and repository queries.
+  Clinical history consumes only published, patient-scoped result DTOs.
 end note
 
 @enduml

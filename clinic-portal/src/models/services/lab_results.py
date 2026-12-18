@@ -17,6 +17,9 @@ class PublishedLabResult:
     test_name: str
     summary: str
     published_at: datetime
+    is_critical: bool = False
+    specimen_id: str | None = None
+    specimen_timeline: tuple[dict[str, object], ...] = ()
 
 
 class LabResultsProvider(Protocol):
@@ -70,7 +73,18 @@ class PublishedLabResultsAdapter:
             test_name=test_name.strip(),
             summary=summary,
             published_at=cls._utc_datetime(published_at),
+            is_critical=cls._optional_field(record, "is_critical", False),
+            specimen_id=cls._optional_field(record, "specimen_id", None),
+            specimen_timeline=tuple(
+                cls._optional_field(record, "specimen_timeline", ()) or ()
+            ),
         )
+
+    @staticmethod
+    def _optional_field(record, name, default):
+        if isinstance(record, Mapping):
+            return record.get(name, default)
+        return getattr(record, name, default)
 
     @staticmethod
     def _field(record, name):
