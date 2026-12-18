@@ -183,4 +183,47 @@
             {% endif %}
         </section>
     </div>
+
+    <section class="card">
+        <h3>Confirmed appointments (FR8)</h3>
+        {% if fr8_error %}
+            <div class="inline-error" role="alert">{{ fr8_error }}</div>
+        {% endif %}
+        {% if not scheduled_appointments %}
+            <p class="empty-state">No confirmed appointments to cancel or reschedule.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Date &amp; time</th><th>Patient</th><th>Doctor</th><th>Status</th><th>Cancel</th><th>Reschedule</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for appt in scheduled_appointments %}
+                            <tr>
+                                <td>#{{ appt.id }}</td>
+                                <td>{{ appt.scheduled_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>{{ appt.patient.name }}</td>
+                                <td>Dr. {{ appt.doctor.user.name }}</td>
+                                <td>{{ status_badge(appt.status) }}</td>
+                                <td>
+                                    <form method="post" action="{{ url_for('appointment.cancel_appointment', appointment_id=appt.id) }}" class="inline-form">
+                                        {{ cancel_form.hidden_tag() }}
+                                        <button type="submit" class="btn">Cancel</button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <form method="post" action="{{ url_for('appointment.reschedule_appointment', appointment_id=appt.id) }}" class="inline-form">
+                                        {{ reschedule_form.hidden_tag() }}
+                                        <input type="datetime-local" name="scheduled_at" id="reschedule-{{ appt.id }}" style="width: 16rem" value="{{ appt.scheduled_at.strftime('%Y-%m-%dT%H:%M') }}" step="60" required>
+                                        <button type="submit" class="btn">Move</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted">Cancelling or moving a confirmed visit notifies the patient and the doctor.</p>
+        {% endif %}
+    </section>
 {% endblock %}

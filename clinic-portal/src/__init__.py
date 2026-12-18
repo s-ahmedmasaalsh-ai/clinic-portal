@@ -79,6 +79,7 @@ def create_app(config_object=Config):
 
     # Importing the blueprints loads the ORM models before migration commands run.
     from src.controllers.appointment_controller import appointment_bp
+    from src.controllers.admin_controller import admin_bp
     from src.controllers.audit_controller import audit_bp
     from src.controllers.auth_controller import auth_bp
     from src.controllers.clinical_controller import clinical_bp
@@ -86,6 +87,7 @@ def create_app(config_object=Config):
     from src.controllers.lab_controller import lab_bp
     from src.controllers.patient_records_controller import patient_records_bp
     from src.controllers.pharmacy_controller import pharmacy_bp
+    from src.controllers.profile_controller import profile_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(appointment_bp)
@@ -95,6 +97,8 @@ def create_app(config_object=Config):
     app.register_blueprint(equipment_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(patient_records_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(profile_bp)
 
     @app.context_processor
     def inject_layout_context():

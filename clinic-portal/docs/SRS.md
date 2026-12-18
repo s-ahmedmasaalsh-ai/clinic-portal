@@ -23,7 +23,7 @@ This file is an index, not a replacement for the approved requirements.
 
 ## Scope notes
 
-- FR8 admin cancellation/rescheduling and follow-up scheduling/closing remain deferred unless separately approved and implemented; the current admin calendar is read-only for follow-ups.
-- Request attachments, doctor profile editing, and admin user management are not implemented by the empty placeholder modules/templates.
+- FR8 admin cancellation/rescheduling is implemented in `scheduling_service.py` and `appointment_controller.py`; see `fr8_admin_cancel_reschedule.md`. Follow-up scheduling/closing remains deferred, and the current admin calendar is read-only for follow-ups.
+- FR1-FR3 account management and the doctor profile are implemented in `user_service.py`, `admin_controller.py` and `profile_controller.py`; see `fr1_fr2_fr3_accounts.md`. Request attachments are still not implemented by the empty placeholder module/template.
 - Patient allergies are only a proposal in `srs_addendum.md`; they are not approved or implemented requirements.
 - The PDFs remain the authoritative source. Update this index when scope or ownership changes rather than treating placeholders as completed features.

@@ -32,6 +32,11 @@
                 <a class="btn btn--primary" href="{{ url_for('appointment.doctor_appointments') }}">Open schedule</a>
             </article>
             <article class="card">
+                <h3>My profile</h3>
+                <p>Update your name, phone, bio and specialty for patients.</p>
+                <a class="btn" href="{{ url_for('profile.doctor_profile') }}">Edit profile</a>
+            </article>
+            <article class="card">
                 <h3>Lab and equipment</h3>
                 <p>Request tests and equipment, and check equipment service dates.</p>
                 <a class="btn" href="{{ url_for('lab.request_lab') }}">Lab requests</a>
@@ -43,6 +48,11 @@
                 <h3>Schedule queue</h3>
                 <p>Place patient requests and doctor follow-ups on the doctor's calendar.</p>
                 <a class="btn btn--primary" href="{{ url_for('appointment.admin_schedule') }}">Open queue &amp; calendar</a>
+            </article>
+            <article class="card">
+                <h3>Accounts</h3>
+                <p>Create and manage doctor, patient and staff accounts.</p>
+                <a class="btn" href="{{ url_for('admin.users') }}">Manage accounts</a>
             </article>
             <article class="card">
                 <h3>Audit log</h3>
