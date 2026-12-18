@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}Equipment service status · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>Equipment service status</h2>
+        <p>View equipment maintenance and calibration due status. Manager notes and history are private.</p>
+    </section>
+
+    {% if not assets %}
+        <section class="card empty-state">No active equipment assets are listed.</section>
+    {% else %}
+        <section class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Equipment</th><th>Asset tag</th><th>Next service</th><th>Due date</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in assets %}
+                            <tr>
+                                <td>{{ item.name }}</td>
+                                <td>{{ item.asset_tag }}</td>
+                                <td>{{ item.due_type or 'Not scheduled' }}</td>
+                                <td>{{ item.due_date.isoformat() if item.due_date else '—' }}</td>
+                                <td>{{ status_badge(item.status) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}

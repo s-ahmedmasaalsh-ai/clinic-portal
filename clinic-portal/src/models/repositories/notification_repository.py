@@ -12,7 +12,7 @@ class NotificationRepository(BaseRepository):
         super().__init__(Notification)
 
     def create(self, user_id, title, body):
-        return self.add(Notification(user_id=user_id, title=title, body=body))
+        return self.add(Notification.build(user_id=user_id, title=title, body=body))
 
     def list_for_user(self, user_id, *, unread_only=False):
         statement = (

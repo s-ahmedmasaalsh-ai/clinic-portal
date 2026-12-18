@@ -144,6 +144,11 @@ class Doctor(db.Model):
     """
 
     __tablename__ = "doctors"
+    __table_args__ = (
+        db.CheckConstraint(
+            "consultation_minutes > 0", name="ck_doctor_consultation_minutes"
+        ),
+    )
 
     user_id = db.Column(
         db.Integer,
@@ -181,7 +186,15 @@ class Doctor(db.Model):
     def available_slots(self, day, *, now=None):
         from datetime import datetime, time, timedelta
 
-        duration = self.consultation_minutes or 30
+        # Defensive validation is required here as well as in schedule():
+        # a negative duration would otherwise move the cursor backwards forever.
+        from src.models.entities.appointment import MAX_SLOT_MINUTES
+
+        duration = self.consultation_minutes
+        if duration is None:
+            duration = 30
+        if type(duration) is not int or not 1 <= duration <= MAX_SLOT_MINUTES:
+            return []
         shifts = [
             shift for shift in self.working_hours
             if shift.weekday == day.weekday()

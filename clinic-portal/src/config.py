@@ -29,6 +29,8 @@ class Config:
 
     WTF_CSRF_ENABLED = True
     ALLOW_RESERVED_TLD_EMAILS = _env_bool("ALLOW_RESERVED_TLD_EMAILS", True)
+    # Seeding known demo accounts is opt-in outside the test profile.
+    ALLOW_DEMO_SEED = _env_bool("ALLOW_DEMO_SEED", False)
 
     MAX_FAILED_LOGIN_ATTEMPTS = 5
     LOGIN_LOCK_MINUTES = 15
@@ -53,6 +55,7 @@ class TestingConfig(Config):
     SESSION_COOKIE_SECURE = False
     WTF_CSRF_ENABLED = False
     ALLOW_RESERVED_TLD_EMAILS = True
+    ALLOW_DEMO_SEED = True
 
 
 # Keep the historical import used by the existing test suite and local callers.
@@ -72,6 +75,7 @@ class ProductionConfig(Config):
     SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
     WTF_CSRF_ENABLED = _env_bool("WTF_CSRF_ENABLED", True)
     ALLOW_RESERVED_TLD_EMAILS = _env_bool("ALLOW_RESERVED_TLD_EMAILS", False)
+    ALLOW_DEMO_SEED = False
 
 
 CONFIGURATIONS = {
@@ -182,3 +186,5 @@ def validate_production_config(config):
         raise RuntimeError("Production requires WTF_CSRF_ENABLED=True.")
     if config.get("ALLOW_RESERVED_TLD_EMAILS") is not False:
         raise RuntimeError("Production must reject reserved test-domain email addresses.")
+    if config.get("ALLOW_DEMO_SEED") is not False:
+        raise RuntimeError("Production must disable demo seed accounts.")

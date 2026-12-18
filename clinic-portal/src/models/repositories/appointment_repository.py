@@ -106,7 +106,13 @@ class AppointmentRepository(BaseRepository):
                 .values(specialty_id=Doctor.specialty_id)
             )
         else:
-            db.session.get(Doctor, doctor_id, with_for_update=True)
+            statement = (
+                db.select(Doctor)
+                .where(Doctor.user_id == doctor_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            return db.session.execute(statement).scalar_one_or_none()
 
     def lock_patient(self, patient_id):
         if self._is_sqlite():
@@ -116,7 +122,21 @@ class AppointmentRepository(BaseRepository):
                 .values(failed_login_attempts=User.failed_login_attempts)
             )
         else:
-            db.session.get(User, patient_id, with_for_update=True)
+            statement = (
+                db.select(User)
+                .where(User.id == patient_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            return db.session.execute(statement).scalar_one_or_none()
+
+    def get_for_update(self, record_id):
+        statement = db.select(Appointment).where(Appointment.id == record_id)
+        if not self._is_sqlite():
+            statement = statement.with_for_update()
+        return db.session.execute(
+            statement.execution_options(populate_existing=True)
+        ).scalar_one_or_none()
 
     def get_working_hours(self, doctor_id, weekday):
         stmt = db.select(WorkingHours).where(

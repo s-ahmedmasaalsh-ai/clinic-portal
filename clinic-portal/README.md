@@ -6,65 +6,64 @@ Doctor Appointment & Patient Portal — Flask MVC application.
 
 - Python 3.11
 - pip
-- MySQL 8 for the target database, or SQLite for local development
+- MySQL 8 for the target database, or SQLite for local development and tests
 
 ## Setup
 
-Create and activate a virtual environment.
+Create and activate a virtual environment, then install the project dependencies:
 
-Install dependencies:
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r deployment/requirements.txt
+```
 
-    pip install -r deployment/requirements.txt
-
-Copy `deployment/.env.example` to `.env` in the project root.
-Set a random `SECRET_KEY`; the factory requires it in every environment. Set
-`APP_ENV=development`, `testing`, or `production` to select a profile. Production
-requires a strong key, a non-SQLite `DATABASE_URL`, secure cookies and CSRF.
-See [`docs/architecture_bonus.md`](docs/architecture_bonus.md) for configuration
-validation, patterns, repository boundaries, and UML sources.
+Copy `deployment/.env.example` to `.env` in the project root. Set a strong random `SECRET_KEY`. The factory accepts `create_app("development")`, `create_app("testing")` and `create_app("production")`; configuration classes, mappings and the legacy `config_object=` keyword remain supported. Production requires an explicit strong key, a non-SQLite `DATABASE_URL`, secure cookies and CSRF. See [`docs/architecture_bonus.md`](docs/architecture_bonus.md) for profile validation, repository boundaries, patterns and UML.
 
 ## Database migrations
 
-First time only, if the migrations folder does not already exist:
+The Alembic migrations are checked in. Apply them with:
 
-    flask --app src.app:app db init
+```bash
+flask --app src.app:app db upgrade
+```
 
-Create and apply the initial migration:
-
-    flask --app src.app:app db migrate -m "initial schema"
-    flask --app src.app:app db upgrade
-
-After merging other members' models, import them in `create_app`,
-create a new migration, review it, and run `db upgrade`.
+Only if the migrations folder is missing, initialize it first with `flask --app src.app:app db init`. After changing models, import them in `create_app`, generate and review a migration, then run `db upgrade`. Do not generate a second initial migration for the checked-in schema.
 
 ## Demo data
 
-    python -m deployment.seed
+The seed command requires explicit opt-in, so known demo credentials are not created accidentally. Use only with a disposable local/demo database:
 
-Demo accounts:
+```bash
+export ALLOW_DEMO_SEED=true
+python -m deployment.seed
+```
 
-- patient@clinic.test
-- admin@clinic.test
-- pharmacist@clinic.test
-- doctor1@clinic.test (Cardiology)
-- doctor2@clinic.test (Dermatology)
-- doctor3@clinic.test (Pediatrics)
+Leave `ALLOW_DEMO_SEED=false` in production. Demo accounts include:
 
-Password for demo accounts:
+- `patient@clinic.test`
+- `admin@clinic.test`
+- `pharmacist@clinic.test`
+- `lab-technician@clinic.test`
+- `equipment-manager@clinic.test`
+- `doctor1@clinic.test` (Cardiology)
+- `doctor2@clinic.test` (Dermatology)
+- `doctor3@clinic.test` (Pediatrics)
 
-    DemoPassword123!
-
-These credentials are for local development only.
-
-Demo doctors have working hours 09:00–17:00 (all weekdays, 30-minute slots).
-See `deployment/run_instructions.md` for the full walkthrough and
-`docs/traceability_person3.md` for the Phase 4 scheduling traceability report.
+Password for demo accounts: `DemoPassword123!`. These credentials are for local development only. Demo doctors have 09:00–17:00 working hours (all weekdays, 30-minute slots). See `deployment/run_instructions.md` and `docs/traceability_person3.md` for setup and scheduling walkthroughs.
 
 ## Run
 
-    flask --app src.app:app run --debug
+```bash
+flask --app src.app:app run --debug
+```
 
 ## Tests
 
-    PYTHONPATH=. pytest -q
-    PYTHONPATH=. pytest --cov=src --cov-report=term-missing
+```bash
+PYTHONPATH=. pytest -q
+PYTHONPATH=. pytest --cov=src.controllers --cov-report=term-missing
+PYTHONPATH=. pytest --cov=src.models.repositories --cov-report=term-missing
+```
+
+GitHub Actions runs the SQLite suite and an isolated MySQL 8 migration/scheduling smoke test. For a local MySQL smoke test, use a newly created, disposable database and explicitly set `TEST_MYSQL=1` and `TEST_DATABASE_URL`; never use a production or shared database.

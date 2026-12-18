@@ -19,7 +19,6 @@ from src.models.entities.appointment import (
 )
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, ROLE_PATIENT
 from src.models.repositories.appointment_repository import AppointmentRepository
-from src.models.repositories.notification_repository import NotificationRepository
 from src.models.repositories.user_repository import UserRepository
 
 
@@ -27,8 +26,7 @@ class SchedulingService:
     def __init__(self, repo=None, clock=None):
         self.repo = repo or AppointmentRepository()
         self.users = UserRepository()
-        self.notifications = NotificationRepository()
-        # Timestamps use naive local wall-clock values, so the clock must match.
+        # Timestamps are stored as naive local wall-clock, so the service clock must be local too.
         self.clock = clock or datetime.now
 
     def _check_patient(self, patient_id):
@@ -123,12 +121,17 @@ class SchedulingService:
                 self.repo.add_notification(
                     admin_id,
                     "New appointment request",
-                    f"{patient.name} requested an appointment with Dr. {doctor.user.name} (request #{appt.id}).",
+                    (
+                        f"Request #{appt.id}: {patient.name} requested an appointment "
+                        f"with Dr. {doctor.user.name}."
+                    )[:255],
                 )
             self.repo.add_notification(
                 doctor.user_id,
                 "New appointment request",
-                f"{patient.name} requested an appointment with you (request #{appt.id}).",
+                (
+                    f"Request #{appt.id}: {patient.name} requested an appointment with you."
+                )[:255],
             )
             self.users.add_audit(
                 user_id=patient.id,
@@ -194,7 +197,11 @@ class SchedulingService:
                 raise NotFound("Appointment request not found.")
 
             self.repo.lock_doctor(appt.doctor_id)
+            # Refresh after taking locks; the repository applies the dialect
+            # lock/refresh semantics so a stale identity-map row cannot win.
             appt = self.repo.get_for_update(request_id)
+            if appt is None:
+                raise NotFound("Appointment request not found.")
 
             if appt.status != AppointmentStatus.REQUESTED:
                 raise IllegalTransition(
@@ -202,8 +209,10 @@ class SchedulingService:
                 )
 
             doctor = self._check_doctor(appt.doctor_id)
-            duration = doctor.consultation_minutes or 30
-            if not 1 <= duration <= MAX_SLOT_MINUTES:
+            duration = doctor.consultation_minutes
+            if duration is None:
+                duration = 30
+            if type(duration) is not int or not 1 <= duration <= MAX_SLOT_MINUTES:
                 raise ValidationError("Invalid doctor consultation duration.")
             end = start + timedelta(minutes=duration)
 
@@ -233,12 +242,18 @@ class SchedulingService:
             self.repo.add_notification(
                 appt.patient_id,
                 "Appointment confirmed",
-                f"Your appointment with Dr. {doctor.user.name} on {when} is confirmed (#{appt.id}).",
+                (
+                    f"Your appointment with Dr. {doctor.user.name} on {when} "
+                    f"is confirmed (#{appt.id})."
+                )[:255],
             )
             self.repo.add_notification(
                 doctor.user_id,
                 "Appointment scheduled",
-                f"{patient_name} is scheduled with you on {when} (appointment #{appt.id}).",
+                (
+                    f"{patient_name} is scheduled with you on {when} "
+                    f"(appointment #{appt.id})."
+                )[:255],
             )
             self.users.add_audit(
                 user_id=admin.id,
@@ -300,13 +315,13 @@ class SchedulingService:
         )
 
     def list_notifications(self, user_id, unread_only=False):
-        return self.notifications.list_for_user(user_id, unread_only=unread_only)
+        return self.repo.list_notifications(user_id, unread_only=unread_only)
 
     def unread_count(self, user_id):
-        return self.notifications.count_unread(user_id)
+        return self.repo.count_unread(user_id)
 
     def mark_notification_read(self, user_id, notification_id):
-        note = self.notifications.get_for_user(notification_id, user_id)
+        note = self.repo.get_notification(notification_id, user_id)
         if note is None:
             raise NotFound("Notification not found.")
         note.mark_read()
@@ -314,7 +329,7 @@ class SchedulingService:
         return note
 
     def mark_all_notifications_read(self, user_id):
-        unread = self.notifications.list_for_user(user_id, unread_only=True)
+        unread = self.repo.list_notifications(user_id, unread_only=True)
         for note in unread:
             note.mark_read()
         db.session.commit()

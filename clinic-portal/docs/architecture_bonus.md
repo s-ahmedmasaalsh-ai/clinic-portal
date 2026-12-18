@@ -1,6 +1,6 @@
 # Architecture Bonus — Flask Clinic Portal
 
-This document describes the implemented architecture changes. No database schema or migration was changed, and no test or seed data was removed.
+This document describes the implemented architecture and the merged scheduling, clinical/pharmacy, Lab, Equipment, patient-records and audit workflows. Existing migrations, tests and demo seed behavior are retained; the workflows from `origin/main` add their own reviewed schema migrations.
 
 ## Scope and domain boundaries
 
@@ -12,20 +12,24 @@ The application factory mounts the implemented domain Blueprints:
 | `appointment` | Patient requests, admin scheduling, patient/doctor appointment views, notifications | Existing paths such as `/appointments/book`, `/admin/schedule`, `/patient/appointments`, and `/notifications` |
 | `clinical` | Doctor consultation, visit history and prescriptions | `/clinical/...` |
 | `pharmacy` | Prescription queue, dispensing and medicine inventory | `/pharmacy/...` |
+| `lab` | Test requests, specimen custody, publishing results and lab queue | `/doctor/labs/...`, `/lab/requests/...` |
+| `equipment` | Equipment requests, asset tracking and maintenance | `/doctor/equipment/...`, `/equipment/...` |
+| `audit` | Admin audit log and bounded export | `/admin/audit-log...` |
+| `patient_records` | Authenticated patient records view and export | `/patient/records...` |
 
-The appointment queue remains in the appointment Blueprint because its admin actions are scheduling operations. The root and dashboard routes remain application-shell routes so their existing `index` and `dashboard` endpoint names do not change. Empty lab/equipment/admin controller placeholders are not mounted as feature modules; this work does not add FR21–FR25 or otherwise expand those domains.
+The appointment queue remains in the appointment Blueprint because its admin actions are scheduling operations. The root and dashboard routes remain application-shell routes so their existing `index` and `dashboard` endpoint names do not change. The Lab, Equipment, Audit and patient-records controllers are active merged feature modules, not placeholders.
 
 `src/controllers.register_blueprints()` owns registration. Endpoint names and URL paths are asserted in `tests/test_application_factory.py` in addition to the existing route tests.
 
 ## Application factory and environment configuration
 
-`create_app(config_object=None)` selects a configuration from `APP_ENV` (`development` by default). It also accepts a named profile (`"testing"`), a configuration class/object, or a mapping for app-specific overrides. The extension objects (`db`, CSRF and Flask-Login) are initialized per app; database engines, email policy objects, configuration and routes are verified not to leak between two factory-created app instances.
+`create_app(config_name=None, *, config_object=None)` selects Development, Testing or Production by name (defaulting to `APP_ENV`) and preserves configuration-class/object and mapping overrides through backward-compatible aliases. The extension objects (`db`, CSRF and Flask-Login) are initialized per app; database engines, email policy objects, configuration and routes are verified not to leak between two factory-created app instances. The Flask-Login loader refreshes active users through `UserRepository`, and a request hook invalidates sessions for accounts suspended since login.
 
 | Profile | Defaults | Intended use |
 |---|---|---|
-| `DevelopmentConfig` | SQLite file, debug enabled, demo `.test` domains allowed | Local development only |
-| `TestingConfig` / compatibility alias `TestConfig` | In-memory SQLite, `TESTING=True`, CSRF disabled for route test clients | Automated tests |
-| `ProductionConfig` | Debug/testing off, secure/HTTP-only cookies, CSRF on, `.test` domains rejected; no SQLite or secret fallback | Deployment; must provide explicit secret and database URL |
+| `DevelopmentConfig` | SQLite file, debug enabled, demo `.test` domains allowed; demo seed opt-in | Local development only |
+| `TestingConfig` / compatibility alias `TestConfig` | In-memory SQLite, `TESTING=True`, CSRF disabled for route test clients, demo seed enabled for fixtures | Automated tests |
+| `ProductionConfig` | Debug/testing and demo seed off, secure/HTTP-only cookies, CSRF on, `.test` domains rejected; no SQLite or secret fallback | Deployment; must provide explicit secret and database URL |
 
 All profiles require a non-empty `SECRET_KEY`. Production additionally fails closed unless the key is at least 32 bytes and is not an obvious placeholder, `DATABASE_URL` is present with a loadable driver, host, database name and non-placeholder credentials, and uses a non-SQLite backend; `DEBUG` and `TESTING` must be false, cookies must be `Secure` and `HttpOnly` with `SameSite=Lax` or `Strict`, CSRF must remain enabled, and reserved test-domain email addresses must be disabled. A MySQL URL in a configuration test verifies validation and app construction only; the suite does not claim to connect to a live production database.
 
@@ -76,9 +80,9 @@ The factory creates a strategy per Flask app and stores it in `app.extensions`; 
 
 ### Adapter — appointment notifications to the dedicated repository
 
-There is **no concrete lab-results provider registered in this repository**. `PublishedLabResultsAdapter` and the `published_lab_results` extension key describe an optional integration contract only; no production adapter/provider binding or lab data source is present, and mock-based tests do not establish a working lab integration. We therefore do not claim lab-result integration as complete. The existing clinical history route remains safe when no provider is installed and shows no fabricated results. The provider contract can be implemented when an actual Lab module or approved external source is available; FR21–FR25 remain out of scope.
+The merged Lab module is now a concrete provider: the clinical history controller passes `LabService` to `ClinicalService`, and `LabService.list_published_results` reads published `LabRequest`/`LabResult` records through `SupportRepository` after verifying the doctor's patient access. `PublishedLabResultsAdapter` normalizes the provider DTO's timestamp and display fields while retaining critical-result and specimen-custody metadata. The patient-history route uses this real data path; workflow/controller tests cover published results and the rendered critical and custody information. No mock is used to claim this integration is complete.
 
-The implemented Adapter in this change is `AppointmentNotificationAdapter`. Scheduling already calls the appointment repository's older notification API (`add_notification`, `list_notifications`, `get_notification`, `count_unread`), while notification persistence and ownership-scoped queries now belong to `NotificationRepository`. The adapter translates between these concrete interfaces and is exercised by the real appointment-request transaction: it writes persisted admin/doctor notifications and reads them back through the legacy API, including its user-ownership check.
+`AppointmentNotificationAdapter` remains a second, live compatibility Adapter. Scheduling uses the appointment repository's older notification API (`add_notification`, `list_notifications`, `get_notification`, `count_unread`), while notification persistence and ownership-scoped queries belong to `NotificationRepository`. The adapter translates between these concrete interfaces and is exercised by the real appointment-request transaction: it writes persisted admin/doctor notifications and reads them back through the legacy API, including its user-ownership check.
 
 **Benefit:** the scheduling use case and existing callers keep their stable API while notification storage remains in the correct repository; this makes the separation incremental instead of a breaking rewrite. **Alternative:** change all scheduling callers to depend directly on `NotificationRepository`; that is reasonable for a deliberate API migration, but couples scheduling to the new repository interface and removes the compatibility boundary. **Trade-off:** the adapter is small but adds one delegation layer; remove it after all callers migrate, rather than growing it into another notification service.
 
@@ -103,7 +107,7 @@ PlantUML sources are kept in `docs/diagrams/`. The exported SVG files are render
 4. **What prevents two admins booking one empty slot?** Lock the doctor row before querying overlap candidates; locking only existing appointments cannot serialize an empty slot. SQLite requires the explicit write-lock path.
 5. **What prevents duplicate dispensing?** The conditional status update claims `New`; conditional stock updates and a single transaction protect stock, ledger and notifications.
 6. **Why Strategy and Adapter, not Singleton?** Email policy actually varies by environment, and the appointment-notification Adapter preserves a live legacy repository interface. The lab provider port remains unbound until a real source exists. A global singleton would undermine multi-app isolation and has no justified domain use.
-7. **What remains outside scope?** No FR21–FR25 implementation, no schema changes and no claim of live MySQL or GitHub Actions success.
+7. **What is verified locally versus in CI?** The complete local test suite and controller/repository coverage are measured below. GitHub Actions separately runs SQLite plus a MySQL migration/scheduling smoke test; no CI success is claimed until its run completes.
 
 ## Verification
 
