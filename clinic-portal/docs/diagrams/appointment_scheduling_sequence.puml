@@ -1,5 +1,6 @@
 @startuml
 skinparam responseMessageBelowArrow true
+skinparam backgroundColor white
 
 title Appointment scheduling — preserve row locking and one transaction
 
@@ -8,6 +9,7 @@ participant "appointment.schedule route" as Controller
 participant SchedulingService as Service
 participant UserRepository as Users
 participant AppointmentRepository as Appointments
+participant AppointmentNotificationAdapter as NotificationAdapter
 participant NotificationRepository as Notifications
 participant Appointment as Entity
 database Database
@@ -48,10 +50,12 @@ alt Slot valid
   Service -> Users: add_audit(appointment_scheduled)
   Users -> Database: stage audit row (session.add)
   Service -> Appointments: add_notification(patient, confirmed)
-  Appointments -> Notifications: create(patient notification)
+  Appointments -> NotificationAdapter: add_notification(user_id, title, body)
+  NotificationAdapter -> Notifications: create(user_id, title, body)
   Notifications -> Database: stage notification (session.add)
   Service -> Appointments: add_notification(doctor, scheduled)
-  Appointments -> Notifications: create(doctor notification)
+  Appointments -> NotificationAdapter: add_notification(user_id, title, body)
+  NotificationAdapter -> Notifications: create(user_id, title, body)
   Notifications -> Database: stage notification (session.add)
   Service -> Database: COMMIT (flush appointment + audit + notifications)
   Database --> Controller: success

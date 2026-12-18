@@ -212,6 +212,14 @@ def test_create_request_saves_requested_and_notifies_admin_and_doctor(app):
         recipients = {n.user_id for n in notifications}
         assert recipients == {data["admin"].id, data["doctor"].user_id}
 
+        # Exercise the legacy appointment API through the real persistence adapter.
+        repo = AppointmentRepository()
+        doctor_notes = repo.list_notifications(data["doctor"].user_id)
+        assert len(doctor_notes) == 1
+        assert repo.count_unread(data["doctor"].user_id) == 1
+        assert repo.get_notification(doctor_notes[0].id, data["doctor"].user_id) is doctor_notes[0]
+        assert repo.get_notification(doctor_notes[0].id, data["admin"].id) is None
+
         audits = (
             db.session.execute(
                 db.select(AuditLog).where(AuditLog.action == "appointment_requested")

@@ -74,26 +74,26 @@ The factory creates a strategy per Flask app and stores it in `app.extensions`; 
 
 **Benefit:** the form no longer owns environment-policy branching; policy is explicit and can be tested independently. **Alternative:** keep an `if`/`else` in `PortalEmail`. That is smaller today but couples form validation to the environment toggle and grows awkward if another policy is needed. **Trade-off:** two small classes and an interface are extra indirection for only two current modes; adding a new strategy is warranted only for a real policy, not per field.
 
-### Adapter — published lab-result integration
+### Adapter — appointment notifications to the dedicated repository
 
-`PublishedLabResultsAdapter` is used by `ClinicalService` when the existing optional provider is present in `app.extensions['published_lab_results']`. It converts provider dictionaries, ORM-shaped objects or DTOs to the clinical-facing `PublishedLabResult` DTO and normalizes ISO-8601/naive/aware timestamps to UTC. The adapter is used only after the existing doctor–patient access guard and only for already-published display records.
+There is **no concrete lab-results provider registered in this repository**. `PublishedLabResultsAdapter` and the `published_lab_results` extension key describe an optional integration contract only; no production adapter/provider binding or lab data source is present, and mock-based tests do not establish a working lab integration. We therefore do not claim lab-result integration as complete. The existing clinical history route remains safe when no provider is installed and shows no fabricated results. The provider contract can be implemented when an actual Lab module or approved external source is available; FR21–FR25 remain out of scope.
 
-This implements an integration boundary, **not** a lab feature: it adds no lab tables, requests, workflows, endpoints or FR21–FR25 behavior.
+The implemented Adapter in this change is `AppointmentNotificationAdapter`. Scheduling already calls the appointment repository's older notification API (`add_notification`, `list_notifications`, `get_notification`, `count_unread`), while notification persistence and ownership-scoped queries now belong to `NotificationRepository`. The adapter translates between these concrete interfaces and is exercised by the real appointment-request transaction: it writes persisted admin/doctor notifications and reads them back through the legacy API, including its user-ownership check.
 
-**Benefit:** Clinical history is insulated from the lab provider's storage/record class and gets comparable timestamps. **Alternative:** require every provider to construct the exact DTO, or normalize records inside `ClinicalService`; the first leaks the clinical representation into provider modules, while the second couples business logic to each provider's shape. **Trade-off:** the adapter must reject malformed records and assumes a naive provider timestamp means UTC (as specified by the existing integration contract); timezone semantics should be revised explicitly if a future provider uses another convention.
+**Benefit:** the scheduling use case and existing callers keep their stable API while notification storage remains in the correct repository; this makes the separation incremental instead of a breaking rewrite. **Alternative:** change all scheduling callers to depend directly on `NotificationRepository`; that is reasonable for a deliberate API migration, but couples scheduling to the new repository interface and removes the compatibility boundary. **Trade-off:** the adapter is small but adds one delegation layer; remove it after all callers migrate, rather than growing it into another notification service.
 
 ### Why no Singleton was added
 
-A process-wide domain-service Singleton would make app-factory configuration and tests harder to isolate. Flask extensions are created once as reusable extension objects and then bound with `init_app`; they are not used as a global mutable registry for environment-specific policies. The new email Strategy and existing provider adapter solve concrete variation/integration needs without introducing another global lifetime.
+A process-wide domain-service Singleton would make app-factory configuration and tests harder to isolate. Flask extensions are created once as reusable extension objects and then bound with `init_app`; they are not used as a global mutable registry for environment-specific policies. The email Strategy and notification compatibility Adapter solve actual variation/interface needs without introducing another global lifetime.
 
 ## UML diagrams
 
-PlantUML source is kept in `docs/diagrams/` and reflects the current routes, service/repository boundaries, email Strategy, lab Adapter, transaction boundaries and concurrency controls:
+PlantUML sources are kept in `docs/diagrams/`. The exported SVG files are rendered from the checked-in class and appointment-scheduling sequence sources; the class diagram distinguishes the unbound lab contract from the implemented notification compatibility Adapter. These two diagrams reflect current code paths and transaction behavior:
 
-- [Class architecture](diagrams/class_architecture.puml)
-- [Appointment scheduling sequence](diagrams/appointment_scheduling_sequence.puml)
-- [Pharmacy dispensing sequence](diagrams/pharmacy_dispensing_sequence.puml)
-- [Clinical history / adapter sequence](diagrams/clinical_history_adapter_sequence.puml)
+- [Class architecture source](diagrams/class_architecture.puml) · rendered [SVG](diagrams/images/class_architecture.svg) / [PNG](diagrams/images/class_architecture.png)
+- [Appointment scheduling sequence source](diagrams/appointment_scheduling_sequence.puml) · rendered [SVG](diagrams/images/appointment_scheduling_sequence.svg) / [PNG](diagrams/images/appointment_scheduling_sequence.png)
+- [Pharmacy dispensing sequence source](diagrams/pharmacy_dispensing_sequence.puml)
+- [Clinical history / optional lab contract sequence](diagrams/clinical_history_adapter_sequence.puml)
 
 ## Discussion / presentation notes
 
@@ -102,16 +102,19 @@ PlantUML source is kept in `docs/diagrams/` and reflects the current routes, ser
 3. **Where should `commit()` live?** The service coordinates a business transaction spanning multiple repositories; putting `commit()` in each repository would break atomicity.
 4. **What prevents two admins booking one empty slot?** Lock the doctor row before querying overlap candidates; locking only existing appointments cannot serialize an empty slot. SQLite requires the explicit write-lock path.
 5. **What prevents duplicate dispensing?** The conditional status update claims `New`; conditional stock updates and a single transaction protect stock, ledger and notifications.
-6. **Why Strategy and Adapter, not Singleton?** Email policy actually varies by environment; lab result providers can have different record representations. A global singleton would undermine multi-app isolation and has no justified domain use.
+6. **Why Strategy and Adapter, not Singleton?** Email policy actually varies by environment, and the appointment-notification Adapter preserves a live legacy repository interface. The lab provider port remains unbound until a real source exists. A global singleton would undermine multi-app isolation and has no justified domain use.
 7. **What remains outside scope?** No FR21–FR25 implementation, no schema changes and no claim of live MySQL or GitHub Actions success.
 
 ## Verification
 
-Run from the inner `clinic-portal/` directory:
+The GitHub Actions workflow runs the full suite and then two `pytest-cov` runs, one scoped to controllers and one to repositories. To reproduce locally, change into the inner project directory (`clinic-portal/` in this checkout), create the environment there, and run:
 
 ```bash
+python -m venv .venv
+.venv/bin/pip install -r deployment/requirements.txt
 PYTHONPATH=. .venv/bin/python -m pytest -q
-PYTHONPATH=. .venv/bin/python -m pytest --cov=src --cov-report=term-missing
+PYTHONPATH=. .venv/bin/python -m pytest -q --cov=src.controllers --cov-report=term-missing
+PYTHONPATH=. .venv/bin/python -m pytest -q --cov=src.models.repositories --cov-report=term-missing
 ```
 
-The detailed test totals from the current execution are reported in the change summary; CI status must be checked separately before making any GitHub Actions claim.
+`deployment/requirements.txt` constrains SQLAlchemy to the tested 2.0 line: the newer 2.1 release caused ORM cache-key errors when this full suite ran under pytest-cov. CI status is reported separately from local test results.

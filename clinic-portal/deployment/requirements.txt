@@ -4,7 +4,8 @@ Flask>=3.0,<4.0
 
 # ORM وإدارة الاتصال بالداتابيز
 Flask-SQLAlchemy>=3.1,<4.0
-SQLAlchemy>=2.0,<3.0
+# Keep to the tested 2.0 series; 2.1 breaks ORM cache-key generation under pytest-cov.
+SQLAlchemy>=2.0,<2.1
 
 # واجهة Flask لتشغيل Alembic migrations
 Flask-Migrate>=4.0,<5.0

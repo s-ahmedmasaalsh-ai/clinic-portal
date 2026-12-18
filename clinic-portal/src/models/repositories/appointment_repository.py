@@ -12,7 +12,7 @@ from src.models.entities.appointment import (
 )
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, Doctor, Specialty, User
 from src.models.repositories.base import BaseRepository
-from src.models.repositories.notification_repository import NotificationRepository
+from src.models.repositories.appointment_notification_adapter import AppointmentNotificationAdapter
 
 DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 
@@ -20,19 +20,19 @@ DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 class AppointmentRepository(BaseRepository):
     def __init__(self):
         super().__init__(Appointment)
+        self.notification_adapter = AppointmentNotificationAdapter()
 
     def add_notification(self, user_id, title, body):
-        """Compatibility facade; notification persistence lives in its own repo."""
-        return NotificationRepository().create(user_id, title, body)
+        return self.notification_adapter.add_notification(user_id, title, body)
 
     def list_notifications(self, user_id, unread_only=False):
-        return NotificationRepository().list_for_user(user_id, unread_only=unread_only)
+        return self.notification_adapter.list_notifications(user_id, unread_only)
 
     def count_unread(self, user_id):
-        return NotificationRepository().count_unread(user_id)
+        return self.notification_adapter.count_unread(user_id)
 
     def get_notification(self, notification_id, user_id):
-        return NotificationRepository().get_for_user(notification_id, user_id)
+        return self.notification_adapter.get_notification(notification_id, user_id)
 
     def list_active_specialties(self):
         stmt = (
