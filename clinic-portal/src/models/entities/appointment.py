@@ -130,7 +130,7 @@ class Appointment(db.Model):
         return self.blocks_slot() and start < self.end_at and self.scheduled_at < end
 
     def overlaps(self, other):
-        if other is None or other.end_at is None:
+        if other is None or not other.blocks_slot() or other.end_at is None:
             return False
         return self.overlaps_interval(other.scheduled_at, other.end_at)
 
@@ -156,16 +156,36 @@ class Appointment(db.Model):
     def cancel(self):
         self.transition_to(AppointmentStatus.CANCELLED)
 
+    def reschedule(self, scheduled_at, admin_id, duration_minutes):
+        if self.status == AppointmentStatus.CONFIRMED:
+            self.transition_to(AppointmentStatus.RESCHEDULED)
+        self.transition_to(AppointmentStatus.CONFIRMED)
+        self.scheduled_at = scheduled_at
+        self.admin_id = admin_id
+        self.duration_minutes = duration_minutes
+
 
 class Notification(db.Model):
     __tablename__ = "notifications"
+
+    TITLE_MAX_LENGTH = 120
+    BODY_MAX_LENGTH = 255
+
+    @classmethod
+    def build(cls, user_id, title, body):
+        """Build a notification that always fits the database columns."""
+        return cls(
+            user_id=user_id,
+            title=str(title)[: cls.TITLE_MAX_LENGTH],
+            body=str(body)[: cls.BODY_MAX_LENGTH],
+        )
 
     id = db.Column("notification_id", db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer, db.ForeignKey("users.id"), nullable=False, index=True
     )
-    title = db.Column(db.String(120), nullable=False)
-    body = db.Column(db.String(255), nullable=False)
+    title = db.Column(db.String(TITLE_MAX_LENGTH), nullable=False)
+    body = db.Column(db.String(BODY_MAX_LENGTH), nullable=False)
     is_read = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 

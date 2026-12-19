@@ -21,15 +21,25 @@ pip install -r deployment/requirements.txt
 ## 2. Create `.env`
 
 Copy `deployment/.env.example` to `.env` in the project root and change `SECRET_KEY` to any random string.
+For a local demo database only, also set `ALLOW_DEMO_SEED=true`; keep it
+`false` in production so the seed cannot create known credentials accidentally.
 
-Local run uses SQLite by default:
+Local run uses the development profile and SQLite by default:
 
 ```env
-SECRET_KEY=put-any-long-random-string-here
+APP_ENV=development
+SECRET_KEY=put-a-random-local-secret-here
 DATABASE_URL=sqlite:///clinic.db
 SESSION_COOKIE_SECURE=false
 ALLOW_RESERVED_TLD_EMAILS=true
+ALLOW_DEMO_SEED=true  # local/demo database only
 ```
+
+`APP_ENV` may be `development`, `testing`, or `production`. Production is fail-closed:
+use a secret of at least 32 random bytes, configure a non-SQLite `DATABASE_URL`, keep
+CSRF enabled and use secure, HTTP-only cookies. Production startup rejects missing
+or unsafe values; do not copy the development example into production. See
+[`../docs/architecture_bonus.md`](../docs/architecture_bonus.md) for the full checks.
 
 For MySQL 8, set `DATABASE_URL` instead:
 
@@ -41,7 +51,7 @@ DATABASE_URL=mysql+pymysql://clinic_user:password@localhost:3306/clinic_db
 
 ```bash
 flask --app src.app:app db upgrade
-python -m deployment.seed
+ALLOW_DEMO_SEED=true python -m deployment.seed  # local/demo database only
 ```
 
 You can run `seed.py` more than once. It skips rows that already exist and never deletes data.
@@ -56,6 +66,8 @@ Demo accounts (all use password `DemoPassword123!`, local testing only):
 | Doctor - Dermatology (A102) | `doctor2@clinic.test` |
 | Doctor - Pediatrics (A103) | `doctor3@clinic.test` |
 | Pharmacist | `pharmacist@clinic.test` |
+| Lab technician | `lab-technician@clinic.test` |
+| Equipment manager | `equipment-manager@clinic.test` |
 
 All three doctors work 09:00–17:00 every day with 30-minute visits.
 

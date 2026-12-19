@@ -12,15 +12,18 @@ from wtforms.validators import (
 
 
 class PortalEmail(Email):
+    """WTForms adapter that delegates address rules to the app's policy strategy."""
+
     def __call__(self, form, field):
-        if not current_app.config.get("ALLOW_RESERVED_TLD_EMAILS", False):
-            return super().__call__(form, field)
-        try:
-            email_validator.validate_email(
-                field.data,
-                check_deliverability=False,
-                test_environment=True,
+        strategy = current_app.extensions.get("email_validation_strategy")
+        if strategy is None:
+            from src.models.services.email_validation import email_validation_strategy
+
+            strategy = email_validation_strategy(
+                current_app.config.get("ALLOW_RESERVED_TLD_EMAILS", False)
             )
+        try:
+            strategy.validate(field.data)
         except email_validator.EmailNotValidError as exc:
             raise WTFValidationError(str(exc)) from exc
         return None

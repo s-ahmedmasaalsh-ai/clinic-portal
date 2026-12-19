@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "components/form.html" import text_field %}
+
+{% block title %}My profile · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>My profile</h2>
+        <p>Patients see your name, specialty and bio when they browse doctors.</p>
+    </section>
+
+    <section class="card">
+        {% if error_message %}
+            <p class="inline-error" role="alert">{{ error_message }}</p>
+        {% endif %}
+
+        <form method="post">
+            {{ form.hidden_tag() }}
+            {{ text_field(form.name) }}
+            {{ text_field(form.phone) }}
+            {{ text_field(form.specialty_id) }}
+            {{ text_field(form.bio) }}
+            <button type="submit" class="btn btn--primary">Save profile</button>
+        </form>
+
+        <dl class="meta-list">
+            <div><dt>Email</dt><dd>{{ current_user.email }}</dd></div>
+            <div><dt>Clinic room</dt><dd>{{ profile.clinic_room or 'TBA' }}</dd></div>
+            <div><dt>Visit length</dt><dd>{{ profile.consultation_minutes }} min</dd></div>
+        </dl>
+        <p class="hint">The room and the visit length are set by the clinic admin.</p>
+    </section>
+{% endblock %}

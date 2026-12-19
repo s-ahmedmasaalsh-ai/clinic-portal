@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Equipment requests · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading page-heading--split">
+        <div>
+            <h2>Equipment requests</h2>
+            <p>Requests are sorted by urgency. Set each pending request to Prepared or Unavailable.</p>
+        </div>
+        <a class="btn" href="{{ url_for('equipment.assets') }}">Equipment maintenance</a>
+    </section>
+
+    {% if error_message %}<div class="inline-error" role="alert">{{ error_message }}</div>{% endif %}
+
+    {% if not requests %}
+        <section class="card empty-state">There are no equipment requests.</section>
+    {% else %}
+        <section class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Request</th><th>Doctor</th><th>Patient</th><th>Need</th><th>Urgency</th><th>Status</th><th>Update</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in requests %}
+                            <tr>
+                                <td>#{{ item.id }}</td>
+                                <td>Dr. {{ item.doctor.user.name }}</td>
+                                <td>{{ item.patient.name if item.patient else 'Clinic-wide' }}</td>
+                                <td>{{ item.quantity }} × {{ item.item_name }}</td>
+                                <td>{{ item.urgency }}</td>
+                                <td>{{ status_badge(item.status) }}</td>
+                                <td>
+                                    {% if forms[item.id] %}
+                                        <form method="post" action="{{ url_for('equipment.update_status', request_id=item.id) }}">
+                                            {{ forms[item.id].hidden_tag() }}
+                                            <div class="form-field{% if forms[item.id].status.errors %} form-field--invalid{% endif %}">
+                                                {{ forms[item.id].status.label }}
+                                                {{ forms[item.id].status() }}
+                                                {{ field_errors(forms[item.id].status) }}
+                                            </div>
+                                            <div class="form-field{% if forms[item.id].expected_date.errors %} form-field--invalid{% endif %}">
+                                                {{ forms[item.id].expected_date.label }}
+                                                {{ forms[item.id].expected_date() }}
+                                                {{ field_errors(forms[item.id].expected_date) }}
+                                            </div>
+                                            <div class="form-field{% if forms[item.id].manager_note.errors %} form-field--invalid{% endif %}">
+                                                {{ forms[item.id].manager_note.label }}
+                                                {{ forms[item.id].manager_note() }}
+                                                {{ field_errors(forms[item.id].manager_note) }}
+                                            </div>
+                                            {{ forms[item.id].submit(class="btn") }}
+                                        </form>
+                                    {% else %}
+                                        <span class="muted">{{ item.expected_date.isoformat() if item.expected_date else '—' }}</span>
+                                        {% if item.manager_note %}<p>{{ item.manager_note }}</p>{% endif %}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}
