@@ -29,12 +29,21 @@
 </section>
 <section class="card">
     <h3>Published lab results</h3>
-    {% if history.lab_results is none %}
+    {% if not history.lab_results %}
         <p>Lab results are not connected yet.</p>
     {% else %}
         <ul>
             {% for result in history.lab_results %}
-                <li>{{ result.published_at.strftime('%Y-%m-%d %H:%M') }} · {{ result.test_name }}: {{ result.summary }}</li>
+                <li>
+                    {{ result.published_at.strftime('%Y-%m-%d %H:%M') }} · {{ result.test_name }}: {{ result.summary }}{% if result.is_critical %} · CRITICAL{% endif %}
+                    {% if result.specimen_timeline %}
+                        <ul>
+                            {% for event in result.specimen_timeline %}
+                                <li>{{ event.event_type }} · {{ event.created_at.strftime('%Y-%m-%d %H:%M') }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </li>
             {% else %}<li>No published lab results.</li>{% endfor %}
         </ul>
     {% endif %}

@@ -8,18 +8,13 @@ from src.models.entities.appointment import AppointmentStatus
 from src.models.entities.clinical import SEVERITIES, FollowUpRequest, VisitReport
 from src.models.entities.pharmacy import Prescription
 from src.models.entities.user import ROLE_DOCTOR, ROLE_PATIENT
+from src.models.repositories.user_repository import UserRepository
 from src.models.repositories.clinical_repository import ClinicalRepository
 from src.models.services.access_guard import AccessGuard
+from src.models.services.lab_results import PublishedLabResult, PublishedLabResultsAdapter
 from src.models.services.clinical_transactions import (
     MAX_DURATION_DAYS, atomic_command, require_actor, validated_int, validated_text,
 )
-
-
-@dataclass(frozen=True)
-class PublishedLabResult:
-    test_name: str
-    summary: str
-    published_at: datetime
 
 
 class PublishedLabResults(Protocol):
@@ -39,9 +34,21 @@ class PatientHistory:
 
 
 class ClinicalService:
-    def __init__(self, lab_results: PublishedLabResults | None = None):
+    def __init__(self, lab_results: PublishedLabResults | None = None, clock=None):
         self.repo = ClinicalRepository()
-        self.lab_results = lab_results
+        self.users = UserRepository()
+        self.clock = clock or datetime.now
+        self.lab_results = (
+            PublishedLabResultsAdapter(lab_results)
+            if lab_results is not None and not isinstance(lab_results, PublishedLabResultsAdapter)
+            else lab_results
+        )
+
+    def can_report(self, appointment):
+        return (
+            appointment.status == AppointmentStatus.CONFIRMED
+            and appointment.scheduled_at <= self.clock()
+        )
 
     def owned_appointment(self, doctor, appointment_id, *, lock=False):
         require_actor(doctor, ROLE_DOCTOR)
@@ -74,11 +81,17 @@ class ClinicalService:
         appointment = self.owned_appointment(doctor, appointment_id, lock=True)
         if appointment.status != AppointmentStatus.CONFIRMED:
             raise IllegalTransition("Only a confirmed appointment can receive a visit report.")
+        if appointment.scheduled_at > self.clock():
+            raise IllegalTransition("A report is unavailable before the appointment starts.")
         report = VisitReport(
             appointment_id=appointment.id, author_id=doctor.id, severity=severity,
             diagnosis=diagnosis, notes=notes, follow_up_needed=follow_up_needed,
         )
         db.session.add(report)
+        db.session.flush()
+        self.users.add_audit(
+            user_id=doctor.id, action="visit_report_saved", entity="visit_report", entity_id=report.id
+        )
         appointment.mark_completed()
         if follow_up_needed:
             db.session.add(FollowUpRequest(appointment_id=appointment.id, interval_days=interval_days))

@@ -51,7 +51,8 @@ def consultation(appointment_id):
                 flash("Visit report saved.", "success")
                 return redirect(url_for("clinical.consultation", appointment_id=appointment_id), code=303)
     return render_template("doctor/report_form.html", appointment=appointment, report=report,
-                           form=form, error_message=error_message), status
+                           form=form, error_message=error_message,
+                           can_report=service.can_report(appointment)), status
 
 
 @clinical_bp.get("/patients/<int:patient_id>/history")
