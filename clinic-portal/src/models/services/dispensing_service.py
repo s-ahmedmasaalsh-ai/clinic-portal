@@ -2,20 +2,20 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from src.exceptions import Conflict, IllegalTransition, NotFound, ValidationError
-from src.extensions import db
-from src.models.entities.appointment import AppointmentStatus, Notification
-from src.models.entities.pharmacy import Medicine, Prescription, PrescriptionItem, PrescriptionStatus, StockMovement
+from src.models.entities.appointment import AppointmentStatus
+from src.models.entities.pharmacy import Medicine, Prescription, PrescriptionItem, PrescriptionStatus
 from src.models.entities.user import ROLE_DOCTOR, ROLE_PHARMACIST
 from src.models.repositories.clinical_repository import ClinicalRepository
 from src.models.repositories.medicine_repository import MedicineRepository
+from src.models.repositories.notification_repository import NotificationRepository
 from src.models.repositories.prescription_repository import PrescriptionRepository
+from src.models.repositories.user_repository import UserRepository
 from src.models.services.clinical_service import ClinicalService
 from src.models.services.clinical_transactions import (
     MAX_DURATION_DAYS,
     MAX_ITEMS,
     MAX_QUANTITY,
     atomic_command,
-    record_audit,
     require_actor,
     validated_int,
     validated_text,
@@ -34,6 +34,8 @@ class DispensingService:
     def __init__(self):
         self.medicines = MedicineRepository()
         self.prescriptions = PrescriptionRepository()
+        self.notifications = NotificationRepository()
+        self.users = UserRepository()
         self.clinical = ClinicalService()
 
     def catalogue(self, doctor):
@@ -71,13 +73,13 @@ class DispensingService:
         if self.medicines.lock_active_ids(ids) != ids:
             raise ValidationError("Select only active medicines from the catalogue.")
         prescription = Prescription(report_id=report.id, items=items)
-        db.session.add(prescription)
-        db.session.flush()
-        record_audit(
-            doctor,
-            "prescription_issued",
-            "prescription",
-            prescription.id,
+        self.prescriptions.add(prescription)
+        self.prescriptions.flush()
+        self.users.add_audit(
+            user_id=doctor.id,
+            action="prescription_issued",
+            entity="prescription",
+            entity_id=prescription.id,
         )
         return prescription
 
@@ -122,18 +124,18 @@ class DispensingService:
                 raise Conflict(f"Insufficient stock or inactive medicine: {item.medicine.name}. "
                                "Review the available stock and enter only what was dispensed.")
             item.dispensed_quantity = quantity
-            db.session.add(StockMovement(prescription_item_id=item.id, quantity=quantity))
+            self.prescriptions.add_stock_movement(item.id, quantity)
         if status != PrescriptionStatus.DISPENSED:
-            db.session.add(Notification.build(
+            self.notifications.create(
                 user_id=prescription.report.author_id,
                 title=f"Prescription #{prescription.id}: {status}",
                 body="Review the dispensing outcome in the patient's history.",
-            ))
-        record_audit(
-            pharmacist,
-            "prescription_processed",
-            "prescription",
-            prescription.id,
+            )
+        self.users.add_audit(
+            user_id=pharmacist.id,
+            action="prescription_processed",
+            entity="prescription",
+            entity_id=prescription.id,
         )
         return prescription
 
@@ -148,13 +150,13 @@ class DispensingService:
         name_key = validated_text(name.casefold(), "Normalized medicine name", 255)
         quantity = validated_int(stock_quantity, "Stock quantity", 0, MAX_QUANTITY)
         medicine = Medicine(name=name, name_key=name_key, stock_quantity=quantity)
-        db.session.add(medicine)
-        db.session.flush()
-        record_audit(
-            pharmacist,
-            "medicine_added",
-            "medicine",
-            medicine.id,
+        self.medicines.add(medicine)
+        self.medicines.flush()
+        self.users.add_audit(
+            user_id=pharmacist.id,
+            action="medicine_added",
+            entity="medicine",
+            entity_id=medicine.id,
         )
         return medicine
 
@@ -163,27 +165,27 @@ class DispensingService:
         require_actor(pharmacist, ROLE_PHARMACIST)
         quantity = validated_int(stock_quantity, "Stock quantity", 0, MAX_QUANTITY)
         self._update_inventory(medicine_id, version, stock_quantity=quantity)
-        record_audit(
-            pharmacist,
-            "medicine_stock_changed",
-            "medicine",
-            medicine_id,
+        self.users.add_audit(
+            user_id=pharmacist.id,
+            action="medicine_stock_changed",
+            entity="medicine",
+            entity_id=medicine_id,
         )
 
     @atomic_command
     def deactivate_medicine(self, pharmacist, medicine_id, *, version):
         require_actor(pharmacist, ROLE_PHARMACIST)
         self._update_inventory(medicine_id, version, is_active=False)
-        record_audit(
-            pharmacist,
-            "medicine_deactivated",
-            "medicine",
-            medicine_id,
+        self.users.add_audit(
+            user_id=pharmacist.id,
+            action="medicine_deactivated",
+            entity="medicine",
+            entity_id=medicine_id,
         )
 
     def _update_inventory(self, medicine_id, version, **values):
         validated_int(version, "Inventory version", 1, 2_147_483_647)
         if not self.medicines.update_if_current(medicine_id, version, **values):
-            if db.session.get(Medicine, medicine_id) is None:
+            if self.medicines.get_by_id(medicine_id) is None:
                 raise NotFound("Medicine not found.")
             raise Conflict("The medicine changed or was deactivated. Refresh and try again.")

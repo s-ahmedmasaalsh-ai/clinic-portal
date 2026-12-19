@@ -1,40 +1,27 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
 
 from src.exceptions import AccessDenied, IllegalTransition, NotFound, ValidationError
-from src.extensions import db
 from src.models.entities.appointment import AppointmentStatus
 from src.models.entities.clinical import SEVERITIES, FollowUpRequest, VisitReport
 from src.models.entities.pharmacy import Prescription
 from src.models.entities.user import ROLE_DOCTOR, ROLE_PATIENT
 from src.models.repositories.clinical_repository import ClinicalRepository
+from src.models.repositories.user_repository import UserRepository
 from src.models.services.access_guard import AccessGuard
 from src.models.services.clinical_transactions import (
     MAX_DURATION_DAYS,
     atomic_command,
-    record_audit,
     require_actor,
     validated_int,
     validated_text,
 )
-
-
-@dataclass(frozen=True)
-class PublishedLabResult:
-    test_name: str
-    summary: str
-    published_at: datetime
-    is_critical: bool = False
-    specimen_id: str | None = None
-    specimen_timeline: tuple[dict[str, object], ...] = ()
-
-
-class PublishedLabResults(Protocol):
-    def list_published_results(
-        self, *, doctor, patient_id: int
-    ) -> Sequence[PublishedLabResult]: ...
+from src.models.services.lab_results import (
+    LabResultsProvider,
+    PublishedLabResult,
+    PublishedLabResults,
+    PublishedLabResultsAdapter,
+)
 
 
 @dataclass(frozen=True)
@@ -52,11 +39,17 @@ class PatientHistory:
 class ClinicalService:
     def __init__(
         self,
-        lab_results: PublishedLabResults | None = None,
+        lab_results: LabResultsProvider | PublishedLabResults | None = None,
         clock=None,
     ):
         self.repo = ClinicalRepository()
-        self.lab_results = lab_results
+        self.users = UserRepository()
+        if isinstance(lab_results, PublishedLabResultsAdapter):
+            self.lab_results = lab_results
+        elif lab_results is None:
+            self.lab_results = None
+        else:
+            self.lab_results = PublishedLabResultsAdapter(lab_results)
         # Appointment timestamps are naive clinic-local wall-clock values.
         self.clock = clock or datetime.now
 
@@ -127,20 +120,20 @@ class ClinicalService:
             notes=notes,
             follow_up_needed=follow_up_needed,
         )
-        db.session.add(report)
+        self.repo.add_report(report)
         appointment.mark_completed()
         if follow_up_needed:
-            db.session.add(
+            self.repo.add_follow_up(
                 FollowUpRequest(
                     appointment_id=appointment.id, interval_days=interval_days
                 )
             )
-        db.session.flush()
-        record_audit(
-            doctor,
-            "visit_report_saved",
-            "visit_report",
-            report.id,
+        self.repo.flush()
+        self.users.add_audit(
+            user_id=doctor.id,
+            action="visit_report_saved",
+            entity="visit_report",
+            entity_id=report.id,
         )
         return report
 

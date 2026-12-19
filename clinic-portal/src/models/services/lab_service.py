@@ -101,7 +101,7 @@ class LabService:
                 status=LabStatus.REQUESTED,
             )
             self.repo.add_lab_request(lab_request)
-            db.session.flush()
+            self.repo.flush()
 
             body = (
                 f"Dr. {doctor.name} requested {name} for {patient.name} "
@@ -165,7 +165,6 @@ class LabService:
             lab_request = self.repo.get_lab_request(request_id)
             if lab_request is None:
                 raise NotFound("Lab request not found.")
-            db.session.refresh(lab_request)
 
             if new_status == LabStatus.SAMPLE_COLLECTED:
                 normalized_id = self._clean_specimen_id(specimen_id, lab_request.id)
@@ -265,7 +264,6 @@ class LabService:
             lab_request = self.repo.get_lab_request(request_id)
             if lab_request is None:
                 raise NotFound("Lab request not found.")
-            db.session.refresh(lab_request)
             if lab_request.result is not None:
                 raise Conflict("A result has already been published for this request.")
             lab_request.transition_to(LabStatus.COMPLETED)

@@ -24,15 +24,22 @@ Copy `deployment/.env.example` to `.env` in the project root and change `SECRET_
 For a local demo database only, also set `ALLOW_DEMO_SEED=true`; keep it
 `false` in production so the seed cannot create known credentials accidentally.
 
-Local run uses SQLite by default:
+Local run uses the development profile and SQLite by default:
 
 ```env
-SECRET_KEY=put-any-long-random-string-here
+APP_ENV=development
+SECRET_KEY=put-a-random-local-secret-here
 DATABASE_URL=sqlite:///clinic.db
 SESSION_COOKIE_SECURE=false
 ALLOW_RESERVED_TLD_EMAILS=true
 ALLOW_DEMO_SEED=true  # local/demo database only
 ```
+
+`APP_ENV` may be `development`, `testing`, or `production`. Production is fail-closed:
+use a secret of at least 32 random bytes, configure a non-SQLite `DATABASE_URL`, keep
+CSRF enabled and use secure, HTTP-only cookies. Production startup rejects missing
+or unsafe values; do not copy the development example into production. See
+[`../docs/architecture_bonus.md`](../docs/architecture_bonus.md) for the full checks.
 
 For MySQL 8, set `DATABASE_URL` instead:
 

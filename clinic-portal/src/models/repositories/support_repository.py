@@ -23,6 +23,10 @@ from src.models.entities.user import ROLE_PATIENT, Doctor, User
 
 class SupportRepository:
     @staticmethod
+    def flush():
+        db.session.flush()
+
+    @staticmethod
     def _is_sqlite():
         return db.session.get_bind().dialect.name == "sqlite"
 
@@ -246,6 +250,7 @@ class SupportRepository:
                 joinedload(EquipmentRequest.doctor).joinedload(Doctor.user),
                 joinedload(EquipmentRequest.patient),
             )
+            .execution_options(populate_existing=True)
         )
         return db.session.execute(statement).scalar_one_or_none()
 
@@ -302,6 +307,7 @@ class SupportRepository:
                     EquipmentMaintenance.manager
                 )
             )
+            .execution_options(populate_existing=True)
         )
         return db.session.execute(statement).scalar_one_or_none()
 

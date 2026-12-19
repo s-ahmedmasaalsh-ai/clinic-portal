@@ -173,7 +173,7 @@ class EquipmentService:
         )
         try:
             self.repo.add_equipment_asset(asset)
-            db.session.flush()
+            self.repo.flush()
             self.users.add_audit(
                 user_id=manager.id,
                 action="equipment_asset_registered",
@@ -222,7 +222,6 @@ class EquipmentService:
             asset = self.repo.get_equipment_asset(asset_id)
             if asset is None:
                 raise NotFound("Equipment asset not found.")
-            db.session.refresh(asset)
             entry = EquipmentMaintenance(
                 asset_id=asset.id,
                 maintenance_type=maintenance_type,
@@ -236,7 +235,7 @@ class EquipmentService:
                 asset.calibration_due_date = next_due_date
             else:
                 asset.next_maintenance_date = next_due_date
-            db.session.flush()
+            self.repo.flush()
             self.users.add_audit(
                 user_id=manager.id,
                 action="equipment_maintenance_recorded",
@@ -295,7 +294,7 @@ class EquipmentService:
                 status=EquipmentStatus.PENDING,
             )
             self.repo.add_equipment_request(equipment_request)
-            db.session.flush()
+            self.repo.flush()
 
             body = (
                 f"Dr. {doctor.name} needs {quantity} × {name} "
@@ -352,7 +351,6 @@ class EquipmentService:
             equipment_request = self.repo.get_equipment_request(request_id)
             if equipment_request is None:
                 raise NotFound("Equipment request not found.")
-            db.session.refresh(equipment_request)
             equipment_request.transition_to(new_status)
             equipment_request.manager_id = manager.id
             equipment_request.expected_date = expected_date

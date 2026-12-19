@@ -1,0 +1,69 @@
+@startuml
+skinparam responseMessageBelowArrow true
+skinparam backgroundColor white
+
+title Appointment scheduling — preserve row locking and one transaction
+
+actor Admin
+participant "appointment.schedule route" as Controller
+participant SchedulingService as Service
+participant UserRepository as Users
+participant AppointmentRepository as Appointments
+participant AppointmentNotificationAdapter as NotificationAdapter
+participant NotificationRepository as Notifications
+participant Appointment as Entity
+database Database
+
+Admin -> Controller: POST /appointments/schedule
+Controller -> Service: schedule(request_id, scheduled_at, admin_id)
+Service -> Users: get_by_id(admin_id) / validate active admin
+Users -> Database: SELECT admin
+Database --> Users: User
+Users --> Service: active admin
+
+Service -> Appointments: get_by_id(request_id)
+Appointments -> Database: SELECT appointment
+Database --> Appointments: Requested appointment
+Appointments --> Service: appointment + doctor_id
+Service -> Appointments: lock_doctor(doctor_id)
+alt MySQL / row-locking database
+  Appointments -> Database: SELECT doctor FOR UPDATE
+else SQLite
+  Appointments -> Database: no-op UPDATE doctor (acquire write lock)
+end
+Service -> Appointments: get_for_update(request_id)
+Appointments -> Database: SELECT appointment FOR UPDATE
+Database --> Appointments: refreshed appointment
+Appointments --> Service: locked appointment
+
+Service -> Appointments: get_active_doctor / get_working_hours
+Appointments -> Database: validate doctor and shift
+Database --> Appointments: doctor + working hours
+Appointments --> Service: doctor + shift
+Service -> Appointments: find_overlapping_candidates(start, end)
+Appointments -> Database: SELECT busy appointments in interval
+Database --> Appointments: candidates
+Appointments --> Service: candidates
+
+alt Slot valid
+  Service -> Entity: confirm(start, admin_id, duration)
+  Service -> Users: add_audit(appointment_scheduled)
+  Users -> Database: stage audit row (session.add)
+  Service -> Appointments: add_notification(patient, confirmed)
+  Appointments -> NotificationAdapter: add_notification(user_id, title, body)
+  NotificationAdapter -> Notifications: create(user_id, title, body)
+  Notifications -> Database: stage notification (session.add)
+  Service -> Appointments: add_notification(doctor, scheduled)
+  Appointments -> NotificationAdapter: add_notification(user_id, title, body)
+  NotificationAdapter -> Notifications: create(user_id, title, body)
+  Notifications -> Database: stage notification (session.add)
+  Service -> Database: COMMIT (flush appointment + audit + notifications)
+  Database --> Controller: success
+  Controller --> Admin: redirect to schedule (303)
+else Slot conflicts / invalid transition
+  Service -> Database: ROLLBACK
+  Database --> Controller: Conflict / ValidationError
+  Controller --> Admin: render conflict (409) / validation (422)
+end
+
+@enduml
