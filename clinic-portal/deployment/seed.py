@@ -24,6 +24,8 @@ from src.models.entities.user import (
     ROLE_DOCTOR,
     ROLE_PATIENT,
     ROLE_PHARMACIST,
+    ROLE_LAB_TECHNICIAN,
+    ROLE_EQUIPMENT_MANAGER,
     Specialty,
     User,
 )
@@ -32,7 +34,6 @@ from src.models.repositories.user_repository import UserRepository
 
 DEMO_PASSWORD = "DemoPassword123!"
 DEMO_VISIT_REASON = "Demo only: clinical workflow practice"
-DEMO_VISIT_TIME = datetime(2025, 1, 15, 10, 0)
 
 
 def get_or_create_specialty(name):
@@ -118,6 +119,7 @@ def ensure_working_hours(doctor, weekdays=range(7), start=time(9, 0), end=time(1
 
 
 def ensure_clinical_demo(admin, patient, doctor):
+    demo_visit_time = datetime.combine(datetime.now().date() - timedelta(days=1), time(10, 0))
     for name, quantity in (("Demo Medicine A", 40), ("Demo Medicine B", 0)):
         key = name.casefold()
         if db.session.scalar(db.select(Medicine.id).where(Medicine.name_key == key)) is None:
@@ -128,15 +130,15 @@ def ensure_clinical_demo(admin, patient, doctor):
     existing_visits = db.session.scalars(db.select(Appointment).where(
         Appointment.doctor_id == doctor.user_id,
         db.or_(Appointment.reason == DEMO_VISIT_REASON,
-               db.func.date(Appointment.scheduled_at) == DEMO_VISIT_TIME.date()),
+               db.func.date(Appointment.scheduled_at) == demo_visit_time.date()),
     ))
-    end = DEMO_VISIT_TIME + timedelta(minutes=doctor.consultation_minutes)
+    end = demo_visit_time + timedelta(minutes=doctor.consultation_minutes)
     if any((visit.patient_id == patient.id and visit.reason == DEMO_VISIT_REASON)
-           or visit.overlaps_interval(DEMO_VISIT_TIME, end) for visit in existing_visits):
+           or visit.overlaps_interval(demo_visit_time, end) for visit in existing_visits):
         return
     visit = Appointment(patient_id=patient.id, doctor_id=doctor.user_id,
                         reason=DEMO_VISIT_REASON, status=AppointmentStatus.REQUESTED)
-    visit.confirm(DEMO_VISIT_TIME, admin.id, doctor.consultation_minutes)
+    visit.confirm(demo_visit_time, admin.id, doctor.consultation_minutes)
     db.session.add(visit)
 
 
@@ -144,6 +146,8 @@ def main():
     app = create_app()
 
     with app.app_context():
+        if not app.config.get("ALLOW_DEMO_SEED", False):
+            raise RuntimeError("Refusing to create demo accounts without ALLOW_DEMO_SEED=true.")
         cardiology = get_or_create_specialty("Cardiology")
         dermatology = get_or_create_specialty("Dermatology")
         pediatrics = get_or_create_specialty("Pediatrics")
@@ -159,6 +163,8 @@ def main():
             "pharmacist@clinic.test",
             ROLE_PHARMACIST,
         )
+        get_or_create_user("Demo Lab Technician", "lab-technician@clinic.test", ROLE_LAB_TECHNICIAN)
+        get_or_create_user("Demo Equipment Manager", "equipment-manager@clinic.test", ROLE_EQUIPMENT_MANAGER)
 
         patient = get_or_create_user("Demo Patient", "patient@clinic.test", ROLE_PATIENT)
 
