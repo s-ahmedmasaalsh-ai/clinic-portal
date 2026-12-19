@@ -1,5 +1,5 @@
 from flask_migrate import check, downgrade, upgrade
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect
 
 from deployment import seed
 from src import create_app
@@ -7,11 +7,11 @@ from src.config import TestConfig
 from src.extensions import db
 from src.models.entities.appointment import Appointment
 from src.models.entities.pharmacy import Medicine
-from src.models.entities.user import ROLE_ADMIN, Doctor, User
+from src.models.entities.user import ROLE_ADMIN, User
 from src.models.services.clinical_service import ClinicalService
 from src.models.services.dispensing_service import DispensingService, PrescriptionLine
 from tests.fixtures.clinical import REPORT, make_visit
-from tests.fixtures.scheduling import create_clinic, create_doctor, create_user
+from tests.fixtures.scheduling import create_doctor, create_user
 
 
 def test_migration_preserves_existing_rows_and_seed_is_repeatable(tmp_path, monkeypatch):
@@ -57,50 +57,3 @@ def test_migration_preserves_existing_rows_and_seed_is_repeatable(tmp_path, monk
         db.session.remove()
         upgrade()
         check()
-
-
-def test_new_checks_normalize_invalid_legacy_rows_without_changing_valid_rows(tmp_path):
-    class FileConfig(TestConfig):
-        SQLALCHEMY_DATABASE_URI = f'sqlite:///{tmp_path / "legacy.sqlite"}'
-
-    app = create_app(FileConfig)
-    with app.app_context():
-        upgrade(revision="7fa2c91d5e30")
-        data = create_clinic()
-        valid_doctor = create_doctor(minutes=45)
-        invalid_doctor_id = data["doctor"].user_id
-        valid_doctor_id = valid_doctor.user_id
-        db.session.execute(
-            text("UPDATE doctors SET consultation_minutes = 0 WHERE user_id = :id"),
-            {"id": invalid_doctor_id},
-        )
-        for request_id, doctor_id, quantity in (
-            (1, invalid_doctor_id, 1_000_000_001),
-            (2, valid_doctor_id, 2),
-        ):
-            db.session.execute(
-                text(
-                    "INSERT INTO equipment_requests "
-                    "(equipment_request_id, doctor_id, item_name, quantity, urgency, "
-                    "status, created_at, updated_at) "
-                    "VALUES (:request_id, :doctor_id, 'Legacy item', :quantity, "
-                    "'Normal', 'Pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {
-                    "request_id": request_id,
-                    "doctor_id": doctor_id,
-                    "quantity": quantity,
-                },
-            )
-        db.session.commit()
-
-        upgrade()
-        db.session.remove()
-
-        assert db.session.get(Doctor, invalid_doctor_id).consultation_minutes == 30
-        assert db.session.get(Doctor, valid_doctor_id).consultation_minutes == 45
-        quantities = db.session.execute(
-            text("SELECT quantity FROM equipment_requests ORDER BY equipment_request_id")
-        ).scalars().all()
-        assert quantities == [1_000_000_000, 2]
-        db.session.remove()

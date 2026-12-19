@@ -6,7 +6,6 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from src.exceptions import AccessDenied, Conflict, ValidationError
 from src.extensions import db
-from src.models.repositories.user_repository import UserRepository
 
 MAX_QUANTITY = 1_000_000_000
 MAX_DURATION_DAYS = 3650
@@ -16,16 +15,6 @@ MAX_ITEMS = 20
 def require_actor(actor, role):
     if actor.role != role or not actor.is_active:
         raise AccessDenied("This operation is not allowed for this account.")
-
-
-def record_audit(actor, action, entity, entity_id):
-    """Add an audit row to the caller's current transaction."""
-    UserRepository().add_audit(
-        user_id=actor.id,
-        action=action,
-        entity=entity,
-        entity_id=entity_id,
-    )
 
 
 def validated_text(value, label, max_length):

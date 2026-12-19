@@ -27,16 +27,9 @@
                         <a href="{{ url_for('equipment.asset_availability') }}">Equipment status</a>
                     {% elif current_user.role == ROLE_ADMIN %}
                         <a href="{{ url_for('appointment.admin_schedule') }}">Schedule queue</a>
-                        <a href="{{ url_for('admin.users') }}">Accounts</a>
-                        <a href="{{ url_for('audit.audit_log') }}">Audit log</a>
                     {% elif current_user.role == ROLE_PHARMACIST %}
                         <a href="{{ url_for('pharmacy.queue') }}">Pharmacy queue</a>
                         <a href="{{ url_for('pharmacy.inventory') }}">Medicine inventory</a>
-                    {% elif current_user.role == ROLE_LAB_TECHNICIAN %}
-                        <a href="{{ url_for('lab.queue') }}">Lab queue</a>
-                    {% elif current_user.role == ROLE_EQUIPMENT_MANAGER %}
-                        <a href="{{ url_for('equipment.queue') }}">Equipment requests</a>
-                        <a href="{{ url_for('equipment.assets') }}">Equipment assets</a>
                     {% endif %}
                     <a href="{{ url_for('appointment.notifications') }}">
                         Notifications

@@ -29,20 +29,6 @@ class ClinicalRepository:
         return db.session.scalar(db.select(VisitReport).where(VisitReport.appointment_id == appointment_id))
 
     @staticmethod
-    def add_report(report):
-        db.session.add(report)
-        return report
-
-    @staticmethod
-    def add_follow_up(follow_up):
-        db.session.add(follow_up)
-        return follow_up
-
-    @staticmethod
-    def flush():
-        db.session.flush()
-
-    @staticmethod
     def list_reports(patient_id):
         stmt = (
             db.select(VisitReport)
