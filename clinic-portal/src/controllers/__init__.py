@@ -10,12 +10,16 @@ def register_blueprints(app):
     from src.controllers.clinical_controller import clinical_bp
     from src.controllers.equipment_controller import equipment_bp
     from src.controllers.lab_controller import lab_bp
+    from src.controllers.admin_controller import admin_bp
+    from src.controllers.profile_controller import profile_bp
     from src.controllers.patient_records_controller import patient_records_bp
     from src.controllers.pharmacy_controller import pharmacy_bp
 
     for blueprint in (
         auth_bp,
         appointment_bp,
+        admin_bp,
+        profile_bp,
         clinical_bp,
         pharmacy_bp,
         lab_bp,

@@ -101,7 +101,7 @@ def validate_production_config(config):
 
     secret_key = config.get("SECRET_KEY")
     if not isinstance(secret_key, str) or not secret_key.strip():
-        raise RuntimeError("Production requires a non-empty SECRET_KEY.")
+        raise RuntimeError("SECRET_KEY is required and must be a non-empty production value.")
 
     normalized_secret = secret_key.strip().lower()
     obvious_placeholders = {

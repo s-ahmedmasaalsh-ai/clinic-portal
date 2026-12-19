@@ -49,7 +49,7 @@ def register():
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
-    if current_user.is_authenticated:
+    if current_user.is_authenticated and request.method == "GET":
         return redirect(url_for("dashboard"))
 
     form = LoginForm()
