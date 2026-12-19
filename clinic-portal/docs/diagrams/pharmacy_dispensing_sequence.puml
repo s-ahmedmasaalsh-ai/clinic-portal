@@ -1,0 +1,56 @@
+@startuml
+skinparam responseMessageBelowArrow true
+
+title Pharmacy dispensing — conditional claim, ordered stock debits, atomic outcome
+
+actor Pharmacist
+participant "pharmacy.process route" as Controller
+participant DispensingService as Service
+participant PrescriptionRepository as Prescriptions
+participant MedicineRepository as Medicines
+participant NotificationRepository as Notifications
+database Database
+
+Pharmacist -> Controller: POST /pharmacy/prescriptions/{id}
+Controller -> Service: process_prescription(pharmacist, id, quantities)
+Service -> Prescriptions: get(id)
+Prescriptions -> Database: SELECT prescription + items + medicines
+Database --> Prescriptions: New prescription
+Prescriptions --> Service: prescription
+Service -> Service: validate role, state, and every quantity
+Service -> Prescriptions: close_if_new(id, status, processed_at)
+Prescriptions -> Database: UPDATE ... WHERE status = 'New'
+Database --> Prescriptions: rowcount = 1 (claimed)
+Prescriptions --> Service: claimed
+
+loop each non-zero line in medicine_id order
+  Service -> Medicines: debit(medicine_id, quantity)
+  Medicines -> Database: UPDATE medicine\nWHERE active AND stock_quantity >= quantity\nSET stock_quantity -= quantity, version += 1
+  alt debit succeeds
+    Database --> Medicines: rowcount = 1
+    Medicines --> Service: success
+    Service -> Prescriptions: add_stock_movement(item_id, quantity)
+    Prescriptions -> Database: stage immutable stock movement (session.add)
+  else missing/inactive/insufficient stock
+    Database --> Medicines: rowcount = 0
+    Medicines --> Service: failure
+    Service -> Database: ROLLBACK entire atomic command
+    Database --> Controller: Conflict (409)
+    Controller --> Pharmacist: show current stock; no partial writes
+  end
+end
+
+opt final status is Partially Dispensed or Unavailable
+  Service -> Notifications: create(prescribing doctor, outcome)
+  Notifications -> Database: stage notification (session.add)
+end
+Service -> Database: COMMIT prescription + debits + ledger + notification
+Database --> Controller: success
+Controller --> Pharmacist: redirect (303)
+
+note over Prescriptions,Database
+  The conditional status UPDATE is the single-winner claim.
+  Database rowcount plus atomic stock predicates prevent duplicate debits.
+end note
+
+@enduml

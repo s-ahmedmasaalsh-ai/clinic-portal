@@ -72,6 +72,8 @@ def test_doctor_lab_request_and_lab_technician_result_flow(app, client):
         follow_redirects=True,
     )
     assert response.status_code == 200
+    assert b"Published result" in response.data
+    assert b"glucose" in response.data
 
     client.post("/auth/logout")
     login(client, doctor_email)

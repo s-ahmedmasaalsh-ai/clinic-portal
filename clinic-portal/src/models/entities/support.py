@@ -7,6 +7,8 @@ from src.extensions import db
 
 LAB_URGENCIES = ("Routine", "Urgent")
 EQUIPMENT_URGENCIES = ("Low", "Normal", "Urgent")
+# Use the same application quantity ceiling as pharmacy inventory requests.
+MAX_EQUIPMENT_QUANTITY = 1_000_000_000
 
 
 class LabStatus:
@@ -159,6 +161,10 @@ class EquipmentRequest(db.Model):
     __tablename__ = "equipment_requests"
     __table_args__ = (
         db.CheckConstraint("quantity > 0", name="ck_equipment_quantity_positive"),
+        db.CheckConstraint(
+            f"quantity <= {MAX_EQUIPMENT_QUANTITY}",
+            name="ck_equipment_quantity_upper",
+        ),
         db.Index("ix_equipment_requests_status_urgency", "status", "urgency"),
         db.Index("ix_equipment_requests_doctor_created", "doctor_id", "created_at"),
     )

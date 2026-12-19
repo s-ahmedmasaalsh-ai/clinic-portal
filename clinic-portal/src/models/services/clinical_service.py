@@ -1,7 +1,6 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, Sequence
 
 from src.exceptions import AccessDenied, IllegalTransition, NotFound, ValidationError
 from src.extensions import db
@@ -12,11 +11,7 @@ from src.models.entities.user import ROLE_DOCTOR, ROLE_PATIENT
 from src.models.repositories.clinical_repository import ClinicalRepository
 from src.models.services.access_guard import AccessGuard
 from src.models.services.clinical_transactions import (
-    MAX_DURATION_DAYS,
-    atomic_command,
-    require_actor,
-    validated_int,
-    validated_text,
+    MAX_DURATION_DAYS, atomic_command, require_actor, validated_int, validated_text,
 )
 
 
@@ -25,15 +20,10 @@ class PublishedLabResult:
     test_name: str
     summary: str
     published_at: datetime
-    is_critical: bool = False
-    specimen_id: str | None = None
-    specimen_timeline: tuple[dict[str, object], ...] = ()
 
 
 class PublishedLabResults(Protocol):
-    def list_published_results(
-        self, *, doctor, patient_id: int
-    ) -> Sequence[PublishedLabResult]: ...
+    def list_published_results(self, *, doctor, patient_id: int) -> Sequence[PublishedLabResult]: ...
 
 
 @dataclass(frozen=True)
@@ -56,8 +46,7 @@ class ClinicalService:
     def owned_appointment(self, doctor, appointment_id, *, lock=False):
         require_actor(doctor, ROLE_DOCTOR)
         appointment = self.repo.get_appointment(
-            appointment_id,
-            lock_for_doctor_id=doctor.id if lock else None,
+            appointment_id, lock_for_doctor_id=doctor.id if lock else None,
         )
         if appointment is None:
             raise NotFound("Appointment not found.")
@@ -70,17 +59,8 @@ class ClinicalService:
         return appointment, self.repo.get_report(appointment.id)
 
     @atomic_command
-    def save_report(
-        self,
-        doctor,
-        appointment_id,
-        *,
-        severity,
-        diagnosis,
-        notes,
-        follow_up_needed=False,
-        interval_days=None
-    ):
+    def save_report(self, doctor, appointment_id, *, severity, diagnosis, notes,
+                    follow_up_needed=False, interval_days=None):
         require_actor(doctor, ROLE_DOCTOR)
         if severity not in SEVERITIES:
             raise ValidationError("Select a valid severity.")
@@ -93,25 +73,15 @@ class ClinicalService:
 
         appointment = self.owned_appointment(doctor, appointment_id, lock=True)
         if appointment.status != AppointmentStatus.CONFIRMED:
-            raise IllegalTransition(
-                "Only a confirmed appointment can receive a visit report."
-            )
+            raise IllegalTransition("Only a confirmed appointment can receive a visit report.")
         report = VisitReport(
-            appointment_id=appointment.id,
-            author_id=doctor.id,
-            severity=severity,
-            diagnosis=diagnosis,
-            notes=notes,
-            follow_up_needed=follow_up_needed,
+            appointment_id=appointment.id, author_id=doctor.id, severity=severity,
+            diagnosis=diagnosis, notes=notes, follow_up_needed=follow_up_needed,
         )
         db.session.add(report)
         appointment.mark_completed()
         if follow_up_needed:
-            db.session.add(
-                FollowUpRequest(
-                    appointment_id=appointment.id, interval_days=interval_days
-                )
-            )
+            db.session.add(FollowUpRequest(appointment_id=appointment.id, interval_days=interval_days))
         return report
 
     def doctor_history(self, doctor, patient_id: int) -> PatientHistory:
@@ -121,15 +91,10 @@ class ClinicalService:
         records = self._records(patient_id)
         results = None
         if self.lab_results is not None:
-            results = tuple(
-                sorted(
-                    self.lab_results.list_published_results(
-                        doctor=doctor, patient_id=patient_id
-                    ),
-                    key=lambda result: result.published_at,
-                    reverse=True,
-                )
-            )
+            results = tuple(sorted(
+                self.lab_results.list_published_results(doctor=doctor, patient_id=patient_id),
+                key=lambda result: result.published_at, reverse=True,
+            ))
         return PatientHistory(records, results)
 
     def patient_records(self, patient) -> ClinicalRecords:
@@ -139,15 +104,8 @@ class ClinicalService:
 
     def _records(self, patient_id):
         reports = tuple(self.repo.list_reports(patient_id))
-        prescriptions = tuple(
-            sorted(
-                (
-                    report.prescription
-                    for report in reports
-                    if report.prescription is not None
-                ),
-                key=lambda rx: (rx.issued_at, rx.id),
-                reverse=True,
-            )
-        )
+        prescriptions = tuple(sorted(
+            (report.prescription for report in reports if report.prescription is not None),
+            key=lambda rx: (rx.issued_at, rx.id), reverse=True,
+        ))
         return ClinicalRecords(reports, prescriptions)

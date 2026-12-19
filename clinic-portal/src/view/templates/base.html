@@ -21,20 +21,15 @@
                         <a href="{{ url_for('patient_records.my_records') }}">My records</a>
                     {% elif current_user.role == ROLE_DOCTOR %}
                         <a href="{{ url_for('appointment.doctor_appointments') }}">My schedule</a>
+                        <a href="{{ url_for('profile.doctor_profile') }}">My profile</a>
                         <a href="{{ url_for('lab.request_lab') }}">Lab requests</a>
                         <a href="{{ url_for('equipment.request_item') }}">Equipment</a>
                         <a href="{{ url_for('equipment.asset_availability') }}">Equipment status</a>
                     {% elif current_user.role == ROLE_ADMIN %}
                         <a href="{{ url_for('appointment.admin_schedule') }}">Schedule queue</a>
-                        <a href="{{ url_for('audit.audit_log') }}">Audit log</a>
                     {% elif current_user.role == ROLE_PHARMACIST %}
                         <a href="{{ url_for('pharmacy.queue') }}">Pharmacy queue</a>
                         <a href="{{ url_for('pharmacy.inventory') }}">Medicine inventory</a>
-                    {% elif current_user.role == ROLE_LAB_TECHNICIAN %}
-                        <a href="{{ url_for('lab.queue') }}">Lab queue</a>
-                    {% elif current_user.role == ROLE_EQUIPMENT_MANAGER %}
-                        <a href="{{ url_for('equipment.queue') }}">Equipment requests</a>
-                        <a href="{{ url_for('equipment.assets') }}">Equipment assets</a>
                     {% endif %}
                     <a href="{{ url_for('appointment.notifications') }}">
                         Notifications

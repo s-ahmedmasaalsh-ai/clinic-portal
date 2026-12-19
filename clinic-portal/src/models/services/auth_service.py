@@ -9,6 +9,19 @@ from src.models.entities.user import ROLE_PATIENT, User
 from src.models.repositories.user_repository import UserRepository
 
 
+def validate_password(password: str) -> None:
+    """
+    bcrypt لا يقبل كلمات مرور تتجاوز 72 بايت.
+
+    الحد الأدنى هنا قرار عملي للتطبيق وليس محدداً رقمياً في SRS.
+    """
+    if not password or len(password) < 8:
+        raise ValidationError("Password must be at least 8 characters.")
+
+    if len(password.encode("utf-8")) > 72:
+        raise ValidationError("Password is too long.")
+
+
 class AuthService:
     """
     قواعد التسجيل والدخول.
@@ -20,22 +33,9 @@ class AuthService:
     def __init__(self):
         self.users = UserRepository()
 
-    @staticmethod #تتحقق من أن كلمة المرور صالحة قبل تشفيرها
-    def _validate_password(password: str) -> None: 
-        """
-        bcrypt لا يقبل كلمات مرور تتجاوز 72 بايت.
-
-        الحد الأدنى هنا قرار عملي للتطبيق وليس محدداً رقمياً في SRS.
-        """
-        if not password or len(password) < 8:
-            raise ValidationError(
-                "Password must be at least 8 characters."
-            )
-
-        if len(password.encode("utf-8")) > 72:
-            raise ValidationError(
-                "Password is too long."
-            )
+    @staticmethod
+    def _validate_password(password: str) -> None:
+        validate_password(password)
 
     def register_patient(
         self,
@@ -93,6 +93,10 @@ class AuthService:
         """
         email = (email or "").strip().lower()
         user = self.users.find_by_email(email)
+        if user is not None:
+            # Serialize authentication state changes for this account. The
+            # refresh also picks up suspension or lock changes made meanwhile.
+            user = self.users.lock_by_id(user.id)
         now = datetime.utcnow()
 
         if user is None:

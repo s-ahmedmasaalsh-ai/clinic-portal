@@ -103,6 +103,13 @@ def test_appointment_overlaps_uses_half_open_intervals(app):
         assert not unscheduled.blocks_slot()
         assert not first.overlaps(unscheduled)
 
+        cancelled = create_request(data["patient"], data["doctor"])
+        cancelled.confirm(
+            scheduled_at=slot(10, 15), admin_id=data["admin"].id, duration_minutes=30
+        )
+        cancelled.cancel()
+        assert not first.overlaps(cancelled)
+
         first.cancel()
         assert not first.blocks_slot()
         assert not first.overlaps_interval(slot(10), slot(10, 30))
@@ -211,6 +218,14 @@ def test_create_request_saves_requested_and_notifies_admin_and_doctor(app):
         assert len(notifications) == 2
         recipients = {n.user_id for n in notifications}
         assert recipients == {data["admin"].id, data["doctor"].user_id}
+
+        # Exercise the legacy appointment API through the real persistence adapter.
+        repo = AppointmentRepository()
+        doctor_notes = repo.list_notifications(data["doctor"].user_id)
+        assert len(doctor_notes) == 1
+        assert repo.count_unread(data["doctor"].user_id) == 1
+        assert repo.get_notification(doctor_notes[0].id, data["doctor"].user_id) is doctor_notes[0]
+        assert repo.get_notification(doctor_notes[0].id, data["admin"].id) is None
 
         audits = (
             db.session.execute(
@@ -475,11 +490,14 @@ def test_schedule_rejects_past_or_invalid_datetime_and_bad_duration(app):
 
         doctor_row = db.session.get(Doctor, data["doctor"].user_id)
         doctor_row.consultation_minutes = -5
-        db.session.commit()
-        with pytest.raises(ValidationError, match="duration"):
-            service.schedule(
-                request_id=appt.id, scheduled_at=slot(9), admin_id=data["admin"].id
-            )
+        # Keep the invalid value transient: the new DB check constraint
+        # intentionally prevents persisting it.
+        with db.session.no_autoflush:
+            with pytest.raises(ValidationError, match="duration"):
+                service.schedule(
+                    request_id=appt.id, scheduled_at=slot(9), admin_id=data["admin"].id
+                )
+        db.session.rollback()
 
 
 def test_schedule_normalizes_aware_datetime_and_seconds(app):

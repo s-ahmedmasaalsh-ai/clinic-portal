@@ -1,0 +1,53 @@
+@startuml
+skinparam responseMessageBelowArrow true
+
+title Doctor history — authorized Lab module published-result integration
+
+actor Doctor
+participant "clinical.patient_history route" as Controller
+participant ClinicalService as Service
+participant AccessGuard as Guard
+participant AppointmentRepository as Appointments
+participant UserRepository as Users
+participant ClinicalRepository as ClinicalRecords
+participant PublishedLabResultsAdapter as Adapter
+participant LabService as Provider
+database Database
+
+Doctor -> Controller: GET /clinical/patients/{patient_id}/history
+Controller -> Provider: provide LabService as published-result provider
+Controller -> Service: ClinicalService(lab_results=provider).doctor_history(...)
+Service -> Guard: require_doctor_patient_access(doctor, patient_id)
+Guard -> Appointments: has_doctor_patient_appointment(doctor_id, patient_id)
+Appointments -> Database: SELECT appointment relationship
+Database --> Appointments: related / unrelated
+Appointments --> Guard: allowed?
+Guard -> Users: add_audit(patient_history_opened / denied)
+Users -> Database: INSERT audit event
+Guard -> Database: COMMIT audit before clinical reads
+
+alt Not authorized
+  Guard --> Controller: HTTP 403
+else Authorized
+  Guard --> Service: continue
+  Service -> ClinicalRecords: list_reports(patient_id)
+  ClinicalRecords -> Database: SELECT reports and prescriptions
+  Database --> ClinicalRecords: patient-scoped records
+  ClinicalRecords --> Service: records
+  Service -> Adapter: list_published_results(doctor, patient_id)
+  Adapter -> Provider: list_published_results(doctor, patient_id)
+  Provider -> Database: SELECT published, authorized lab results
+  Database --> Provider: values + critical / specimen metadata
+  Provider --> Adapter: published result DTOs
+  Adapter -> Adapter: normalize timestamps and retain safe critical / custody fields
+  Adapter --> Service: tuple[PublishedLabResult]
+  Service --> Controller: PatientHistory
+  Controller --> Doctor: render history (no-store)
+end
+
+note over Adapter,Provider
+  The Lab module owns request/result workflows and repository queries.
+  Clinical history consumes only published, patient-scoped result DTOs.
+end note
+
+@enduml

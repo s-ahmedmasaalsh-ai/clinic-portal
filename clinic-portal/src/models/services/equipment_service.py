@@ -6,6 +6,7 @@ from src.exceptions import AccessDenied, Conflict, NotFound, ValidationError
 from src.extensions import db
 from src.models.entities.support import (
     EQUIPMENT_URGENCIES,
+    MAX_EQUIPMENT_QUANTITY,
     EquipmentAsset,
     EquipmentMaintenance,
     EquipmentRequest,
@@ -172,7 +173,7 @@ class EquipmentService:
         )
         try:
             self.repo.add_equipment_asset(asset)
-            db.session.flush()
+            self.repo.flush()
             self.users.add_audit(
                 user_id=manager.id,
                 action="equipment_asset_registered",
@@ -221,7 +222,6 @@ class EquipmentService:
             asset = self.repo.get_equipment_asset(asset_id)
             if asset is None:
                 raise NotFound("Equipment asset not found.")
-            db.session.refresh(asset)
             entry = EquipmentMaintenance(
                 asset_id=asset.id,
                 maintenance_type=maintenance_type,
@@ -235,7 +235,7 @@ class EquipmentService:
                 asset.calibration_due_date = next_due_date
             else:
                 asset.next_maintenance_date = next_due_date
-            db.session.flush()
+            self.repo.flush()
             self.users.add_audit(
                 user_id=manager.id,
                 action="equipment_maintenance_recorded",
@@ -263,8 +263,10 @@ class EquipmentService:
         name = " ".join((item_name or "").split())
         if not name or len(name) > 120:
             raise ValidationError("Enter an equipment name of 1 to 120 characters.")
-        if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
-            raise ValidationError("Quantity must be at least 1.")
+        if type(quantity) is not int or not 1 <= quantity <= MAX_EQUIPMENT_QUANTITY:
+            raise ValidationError(
+                f"Quantity must be between 1 and {MAX_EQUIPMENT_QUANTITY}."
+            )
         if urgency not in EQUIPMENT_URGENCIES:
             raise ValidationError("Choose a valid urgency.")
 
@@ -292,7 +294,7 @@ class EquipmentService:
                 status=EquipmentStatus.PENDING,
             )
             self.repo.add_equipment_request(equipment_request)
-            db.session.flush()
+            self.repo.flush()
 
             body = (
                 f"Dr. {doctor.name} needs {quantity} × {name} "
@@ -349,7 +351,6 @@ class EquipmentService:
             equipment_request = self.repo.get_equipment_request(request_id)
             if equipment_request is None:
                 raise NotFound("Equipment request not found.")
-            db.session.refresh(equipment_request)
             equipment_request.transition_to(new_status)
             equipment_request.manager_id = manager.id
             equipment_request.expected_date = expected_date
