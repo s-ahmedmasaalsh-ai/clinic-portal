@@ -33,5 +33,4 @@ The optional MySQL test should run in CI against its disposable MySQL service.
 ## CI evidence
 
 CI runs the complete suite plus independent controller and repository coverage
-jobs in `.github/workflows/tests.yml`. The current branch CI result is pending
-until the branch is pushed and GitHub Actions completes.
+jobs in `.github/workflows/tests.yml`. The current branch CI runs are listed on the [GitHub Actions page](https://github.com/s-ahmedmasaalsh-ai/clinic-portal/actions). They validate the SQLite suite, MySQL smoke path, and scoped coverage gates.
