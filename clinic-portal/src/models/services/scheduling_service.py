@@ -151,6 +151,9 @@ class SchedulingService:
     def get_pending_requests(self):
         return self.repo.list_pending_requests()
 
+    def get_scheduled_appointments(self):
+        return self.repo.list_scheduled_appointments()
+
     def get_open_follow_ups(self):
         return self.repo.list_open_follow_ups()
 
@@ -212,31 +215,11 @@ class SchedulingService:
             duration = doctor.consultation_minutes
             if duration is None:
                 duration = 30
-            if type(duration) is not int or not 1 <= duration <= MAX_SLOT_MINUTES:
-                raise ValidationError("Invalid doctor consultation duration.")
-            end = start + timedelta(minutes=duration)
-
-            shift = self.repo.get_working_hours(doctor.user_id, start.weekday())
-            if shift is None or not shift.contains_slot(start, end):
-                raise ValidationError(
-                    f"The selected time is outside Dr. {doctor.user.name}'s working hours."
-                )
-
-            others = self.repo.find_overlapping_candidates(
-                doctor.user_id, start, end, exclude_id=appt.id
-            )
-            if any(other.overlaps_interval(start, end) for other in others):
-                raise SlotConflict(
-                    f"Time already booked for Dr. {doctor.user.name} at "
-                    f"{start:%Y-%m-%d at %H:%M}. Please choose another slot."
-                )
+            self._check_duration(duration)
+            self._check_slot(doctor, start, duration, exclude_id=appt.id)
 
             appt.confirm(start, admin.id, duration)
-            patient_name = (
-                appt.patient.name
-                if appt.patient
-                else self.users.get_by_id(appt.patient_id).name
-            )
+            patient_name = self._patient_name(appt)
             when = f"{start:%Y-%m-%d at %H:%M}"
 
             self.repo.add_notification(
@@ -258,6 +241,166 @@ class SchedulingService:
             self.users.add_audit(
                 user_id=admin.id,
                 action="appointment_scheduled",
+                entity="appointment",
+                entity_id=appt.id,
+            )
+            db.session.commit()
+            return appt
+        except (IntegrityError, OperationalError) as exc:
+            db.session.rollback()
+            raise Conflict("The schedule is busy. Please try again.") from exc
+        except Exception:
+            db.session.rollback()
+            raise
+
+    @staticmethod
+    def _check_duration(minutes):
+        if type(minutes) is not int or not 1 <= minutes <= MAX_SLOT_MINUTES:
+            raise ValidationError("Invalid doctor consultation duration.")
+
+    def _check_slot(self, doctor, start, duration, exclude_id=None):
+        end = start + timedelta(minutes=duration)
+        shift = self.repo.get_working_hours(doctor.user_id, start.weekday())
+        if shift is None or not shift.contains_slot(start, end):
+            raise ValidationError(
+                f"The selected time is outside Dr. {doctor.user.name}'s working hours."
+            )
+
+        others = self.repo.find_overlapping_candidates(
+            doctor.user_id, start, end, exclude_id=exclude_id
+        )
+        if any(other.overlaps_interval(start, end) for other in others):
+            raise SlotConflict(
+                f"Time already booked for Dr. {doctor.user.name} at "
+                f"{start:%Y-%m-%d at %H:%M}. Please choose another slot."
+            )
+
+    def _locked_appointment(self, appointment_id):
+        appt = self.repo.get_by_id(appointment_id)
+        if appt is None:
+            raise NotFound("Appointment not found.")
+
+        self.repo.lock_doctor(appt.doctor_id)
+        appt = db.session.execute(
+            db.select(Appointment)
+            .where(Appointment.id == appointment_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if appt is None:
+            raise NotFound("Appointment not found.")
+        return appt
+
+    def _patient_name(self, appt):
+        if appt.patient is not None:
+            return appt.patient.name
+        patient = self.users.get_by_id(appt.patient_id)
+        return patient.name if patient else "The patient"
+
+    @staticmethod
+    def _when(moment):
+        return f"{moment:%Y-%m-%d at %H:%M}" if moment else "no set time"
+
+    def _notify_cancelled(self, appt, doctor, when):
+        self.repo.add_notification(
+            appt.patient_id,
+            "Appointment cancelled",
+            (
+                f"Your appointment with Dr. {doctor.user.name} on {when} "
+                f"was cancelled (#{appt.id})."
+            )[:255],
+        )
+        self.repo.add_notification(
+            doctor.user_id,
+            "Appointment cancelled",
+            (
+                f"{self._patient_name(appt)}'s appointment on {when} was cancelled "
+                f"by the admin (appointment #{appt.id})."
+            )[:255],
+        )
+
+    def _notify_rescheduled(self, appt, doctor, was, when):
+        self.repo.add_notification(
+            appt.patient_id,
+            "Appointment rescheduled",
+            (
+                f"Your appointment with Dr. {doctor.user.name} moved from "
+                f"{was} to {when} (#{appt.id})."
+            )[:255],
+        )
+        self.repo.add_notification(
+            doctor.user_id,
+            "Appointment rescheduled",
+            (
+                f"{self._patient_name(appt)}'s appointment moved from {was} to "
+                f"{when} (appointment #{appt.id})."
+            )[:255],
+        )
+
+    def cancel_appointment(self, appointment_id, admin_id):
+        try:
+            admin = self._check_admin(admin_id)
+            appt = self._locked_appointment(appointment_id)
+            if appt.status not in (
+                AppointmentStatus.CONFIRMED,
+                AppointmentStatus.RESCHEDULED,
+            ):
+                raise IllegalTransition(
+                    "Only a confirmed appointment can be cancelled "
+                    f"(current status: {appt.status})."
+                )
+
+            doctor = self._check_doctor(appt.doctor_id)
+            when = self._when(appt.scheduled_at)
+            appt.cancel()
+            self._notify_cancelled(appt, doctor, when)
+            self.users.add_audit(
+                user_id=admin.id,
+                action="appointment_cancelled",
+                entity="appointment",
+                entity_id=appt.id,
+            )
+            db.session.commit()
+            return appt
+        except (IntegrityError, OperationalError) as exc:
+            db.session.rollback()
+            raise Conflict(
+                "The appointment could not be cancelled. Please try again."
+            ) from exc
+        except Exception:
+            db.session.rollback()
+            raise
+
+    def reschedule_appointment(self, appointment_id, scheduled_at, admin_id):
+        start = self._clean_datetime(scheduled_at)
+        if start < self.clock():
+            raise ValidationError("Cannot reschedule an appointment to a past time.")
+
+        try:
+            admin = self._check_admin(admin_id)
+            appt = self._locked_appointment(appointment_id)
+            if appt.status not in (
+                AppointmentStatus.CONFIRMED,
+                AppointmentStatus.RESCHEDULED,
+            ):
+                raise IllegalTransition(
+                    "Only a confirmed appointment can be rescheduled "
+                    f"(current status: {appt.status})."
+                )
+            if appt.scheduled_at == start:
+                raise ValidationError("The new time is the same as the current time.")
+
+            doctor = self._check_doctor(appt.doctor_id)
+            duration = appt.effective_duration_minutes
+            self._check_duration(duration)
+            self._check_slot(doctor, start, duration, exclude_id=appt.id)
+
+            was = self._when(appt.scheduled_at)
+            appt.reschedule(start, admin.id, duration)
+            self._notify_rescheduled(appt, doctor, was, self._when(start))
+            self.users.add_audit(
+                user_id=admin.id,
+                action="appointment_rescheduled",
                 entity="appointment",
                 entity_id=appt.id,
             )

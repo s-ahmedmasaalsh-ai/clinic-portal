@@ -156,6 +156,14 @@ class Appointment(db.Model):
     def cancel(self):
         self.transition_to(AppointmentStatus.CANCELLED)
 
+    def reschedule(self, scheduled_at, admin_id, duration_minutes):
+        if self.status == AppointmentStatus.CONFIRMED:
+            self.transition_to(AppointmentStatus.RESCHEDULED)
+        self.transition_to(AppointmentStatus.CONFIRMED)
+        self.scheduled_at = scheduled_at
+        self.admin_id = admin_id
+        self.duration_minutes = duration_minutes
+
 
 class Notification(db.Model):
     __tablename__ = "notifications"

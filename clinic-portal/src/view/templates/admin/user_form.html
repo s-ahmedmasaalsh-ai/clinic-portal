@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "components/form.html" import text_field %}
+
+{% block title %}{% if mode == "create" %}New account{% else %}Edit account{% endif %} · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>{% if mode == "create" %}New account{% else %}Edit {{ account.name }}{% endif %}</h2>
+        <p>
+            {% if mode == "create" %}
+                The admin creates doctor and staff accounts. Patients can also register themselves.
+            {% else %}
+                Change the account details or suspend the account.
+            {% endif %}
+        </p>
+        <a class="btn" href="{{ url_for('admin.users') }}">Back to accounts</a>
+    </section>
+
+    <section class="card">
+        {% if error_message %}
+            <p class="inline-error" role="alert">{{ error_message }}</p>
+        {% endif %}
+
+        <form method="post">
+            {{ form.hidden_tag() }}
+            {{ text_field(form.name) }}
+            {{ text_field(form.email) }}
+
+            {% if mode == "create" %}
+                {{ text_field(form.role) }}
+            {% else %}
+                <div class="form-field">
+                    <label>Role</label>
+                    <p>{{ account.role }} (a role cannot be changed after creation)</p>
+                </div>
+                {{ text_field(form.account_status) }}
+            {% endif %}
+
+            {{ text_field(form.phone) }}
+
+            {% if mode == "create" %}
+                {{ text_field(form.password) }}
+            {% endif %}
+
+            <fieldset class="card">
+                <legend>Doctor details</legend>
+                <p class="hint">Used only for accounts with the doctor role.</p>
+                {{ text_field(form.specialty_id) }}
+                {{ text_field(form.clinic_room) }}
+                {{ text_field(form.consultation_minutes) }}
+            </fieldset>
+
+            <button type="submit" class="btn btn--primary">
+                {% if mode == "create" %}Create account{% else %}Save changes{% endif %}
+            </button>
+        </form>
+    </section>
+{% endblock %}
