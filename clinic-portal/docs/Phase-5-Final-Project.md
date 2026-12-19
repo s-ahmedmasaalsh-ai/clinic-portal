@@ -20,7 +20,7 @@
 
 1. مقدمة المشروع وأدواره.
 2. إنجازات Phase 5 ومطابقة FR1–FR20.
-3. شرح Person 3: المواعيد والمرفقات والمتابعة.
+3. شرح Person 3: المواعيد والمتابعة.
 4. شرح Bonus BR-01–BR-05.
 5. معمارية MVC وقاعدة البيانات والهجرات.
 6. المتطلبات غير الوظيفية NFR1–NFR5.
@@ -78,7 +78,6 @@ Phase 5 جمعت وحدات الفريق في تطبيق واحد، وأضافت
 
 - إدارة حسابات الأطباء والمرضى والموظفين وتعديل ملف الدكتور (FR2/FR3).
 - إلغاء المواعيد وإعادة جدولتها بواسطة الإدارة (FR8).
-- مرفقات خاصة لطلبات المواعيد مع فحص الصلاحية عند التنزيل.
 - ربط نتائج التحاليل المنشورة بتاريخ الطبيب وسجل المريض (FR11/FR20).
 - إضافات Bonus المنفصلة عن النطاق الرسمي.
 
@@ -87,13 +86,13 @@ Phase 5 جمعت وحدات الفريق في تطبيق واحد، وأضافت
 | ID | المتطلب | التنفيذ الرئيسي | أمثلة الاختبارات |
 |---|---|---|---|
 | FR1 | التسجيل وتسجيل الدخول حسب الدور | `AuthService`، تسجيل المريض فقط، `bcrypt`، وقفل الحساب بعد المحاولات الفاشلة | `tests/test_services/test_auth_service.py`, `tests/test_controllers/test_auth_routes.py` |
-| FR2 | إدارة حسابات الأطباء والمرضى والموظفين | `UserService` و`admin_controller.py` مع الإضافة والعرض والتعديل والحذف أو إلغاء التفعيل الآمن | `tests/test_services/test_user_service.py`, `tests/test_controllers/test_admin_and_profile_routes.py` |
-| FR3 | ملف الدكتور والتخصص | `UserService.update_doctor_profile` و`doctor_controller.py` ونموذج `doctor/profile.html` | `tests/test_services/test_user_service.py`, `tests/test_controllers/test_admin_and_profile_routes.py` |
+| FR2 | إدارة حسابات الأطباء والمرضى والموظفين | `UserService` و`admin_controller.py` مع الإضافة والعرض والتعديل والحذف أو إلغاء التفعيل الآمن | `tests/test_services/test_user_service.py`, `tests/test_controllers/test_admin_routes.py`, `tests/test_controllers/test_profile_routes.py` |
+| FR3 | ملف الدكتور والتخصص | `UserService.update_doctor_profile` و`profile_controller.py` ونموذج `doctor/profile.html` | `tests/test_services/test_user_service.py`, `tests/test_controllers/test_admin_routes.py`, `tests/test_controllers/test_profile_routes.py` |
 | FR4 | اختيار التخصص وعرض الأطباء | `SchedulingService.get_directory` وقائمة الأطباء النشطين | `tests/test_services/test_scheduling_service.py`, `tests/test_controllers/test_appointment_routes.py` |
-| FR5 | طلب موعد ورفض الطلب المكرر | `SchedulingService.create_request`، حالة `Requested`، الإشعارات، والمرفقات الخاصة | `tests/test_services/test_scheduling_service.py`, `tests/test_controllers/test_appointment_attachments.py` |
+| FR5 | طلب موعد ورفض الطلب المكرر | `SchedulingService.create_request`، حالة `Requested` والإشعارات | `tests/test_services/test_scheduling_service.py`, `tests/test_controllers/test_appointment_routes.py` |
 | FR6 | تعيين الوقت ومنع التعارض | `SchedulingService.schedule` مع ساعات العمل وفحص التعارض وقفل الصفوف | `tests/test_services/test_scheduling_service.py`, `tests/test_controllers/test_appointment_routes.py` |
 | FR7 | عرض المواعيد للمريض والطبيب | `get_patient_appointments` و`get_doctor_appointments` مع عزل البيانات حسب المستخدم | `tests/test_services/test_scheduling_service.py`, `tests/test_controllers/test_appointment_routes.py` |
-| FR8 | إلغاء أو إعادة جدولة بواسطة الإدارة | `cancel_appointment` و`reschedule_appointment` وإشعار الطرفين | `tests/test_services/test_appointment_management.py`, `tests/test_controllers/test_appointment_management_routes.py` |
+| FR8 | إلغاء أو إعادة جدولة بواسطة الإدارة | `cancel_appointment` و`reschedule_appointment` وإشعار الطرفين | `tests/test_services/test_fr8_scheduling.py`, `tests/test_controllers/test_fr8_routes.py` |
 | FR9 | تقرير زيارة للمريض | `ClinicalService.save_report` مع الشدة والتشخيص والملاحظات وتحويل الموعد إلى `Completed` | `tests/test_services/test_clinical_service.py`, `tests/test_controllers/test_clinical_routes.py` |
 | FR10 | طلب موعد متابعة | `FollowUpRequest` وإظهار الطلبات المفتوحة في تقويم الإدارة | `tests/test_services/test_clinical_service.py`, `tests/test_controllers/test_clinical_routes.py` |
 | FR11 | تاريخ المريض للطبيب | `ClinicalService.doctor_history` مع `AccessGuard` والتقارير والوصفات ونتائج التحاليل المنشورة | `tests/test_services/test_clinical_service.py`, `tests/test_services/test_lab_service.py` |
@@ -109,11 +108,11 @@ Phase 5 جمعت وحدات الفريق في تطبيق واحد، وأضافت
 
 ---
 
-## 3. Person 3 — المواعيد والمرفقات والمتابعة
+## 3. Person 3 — المواعيد والمتابعة
 
 ### 3.1 نطاق Person 3
 
-شملت مساهمة Person 3 الأساسية جدولة المواعيد وFR4–FR7، وعرض طلبات المتابعة للإدارة ضمن FR10. في التكامل النهائي أُضيفت أيضًا FR8 والمرفقات الخاصة واختبارات التزامن والصلاحيات.
+شملت مساهمة Person 3 جدولة المواعيد وFR4–FR8 وعرض طلبات المتابعة للإدارة ضمن FR10، مع اختبارات التزامن والصلاحيات.
 
 ### 3.2 FR4 — التخصصات والأطباء
 
@@ -168,28 +167,17 @@ Phase 5 جمعت وحدات الفريق في تطبيق واحد، وأضافت
 
 | Method | Path | الدور |
 |---|---|---|
-| GET | `/admin/appointments` | الإدارة |
-| POST | `/admin/appointments/<id>/cancel` | الإدارة |
-| GET/POST | `/admin/appointments/<id>/reschedule` | الإدارة |
+| GET | `/admin/schedule` | الإدارة |
+| POST | `/appointments/<appointment_id>/cancel` | الإدارة |
+| POST | `/appointments/<appointment_id>/reschedule` | الإدارة |
 
 ### 3.7 FR10 — متابعة الإدارة
 
 عند كتابة تقرير ويختار الطبيب `Follow-up needed` مع `Interval Days`، ينشأ `FollowUpRequest`. تظهر الطلبات المفتوحة في تقويم الإدارة مع المريض والطبيب والفترة والحالة. لا يُعرض محتوى التقرير الطبي في هذه القائمة.
 
-### 3.8 المرفقات الخاصة
+### 3.8 حدود نطاق FR5
 
-ينص تصميم SDD على تخزين attachments في `uploads/` مع معرف في قاعدة البيانات وعدم تقديمها من مسار عام.
-
-- الأنواع المسموحة: PDF وPNG وJPG/JPEG وDOC وDOCX.
-- الحد الافتراضي: 5 MiB لكل ملف، و6 MiB كحد أقصى لحجم طلب HTTP.
-- الاسم المخزن هو UUID مولّد، بينما يُحفظ الاسم الأصلي كبيانات وصفية فقط.
-- يمر التحميل عبر `AttachmentService.get_download`:
-  - المريض صاحب الطلب.
-  - الطبيب المعيّن للموعد.
-  - الإدارة النشطة.
-- أي مستخدم نشط غير مصرح له يحصل على `403`، وملفات المستخدمين لا تُضاف إلى Git.
-
-**مسار التنزيل:** `GET /appointments/attachments/<attachment_id>/download`.
+طلب الموعد مفعّل؛ رفع/تنزيل المرفقات غير موجود في الكود الحالي. راجع `implementation_scope.md` لتأكيد ما إذا كان مطلوبًا وفق PDF المعتمد.
 
 ### 3.9 مسارات Person 3
 
@@ -205,16 +193,15 @@ Phase 5 جمعت وحدات الفريق في تطبيق واحد، وأضافت
 | GET | `/notifications` | كل مستخدم مسجل |
 | POST | `/notifications/<id>/read` | صاحب الإشعار فقط |
 | POST | `/notifications/read-all` | كل مستخدم مسجل |
-| GET | `/appointments/attachments/<id>/download` | المالك أو الطبيب المعيّن أو الإدارة المصرحة |
 
 ### 3.10 قرارات تصميم مهمة
 
 - الخاصية `.id` في Python مرتبطة بعمود قاعدة البيانات `appointment_id` أو `notification_id` للحفاظ على توافق `AccessGuard`.
 - تُحفظ `duration_minutes` عند تأكيد الموعد حتى لا تتغير المواعيد السابقة عندما يعدل الطبيب مدة زيارته؛ و`end_at` يحسب من `scheduled_at + duration_minutes`.
 - إلغاء الموعد لا يحجزه.
-- `PortalEmail` يسمح بنطاقات الاختبار المحجوزة، ومنها `@clinic.test`، عندما `ALLOW_RESERVED_TLD_EMAILS=true` للتجربة المحلية، ويجب تعطيله في بيئة الإنتاج.
+- `email_validation_strategy` يسمح بنطاقات الاختبار المحجوزة، ومنها `@clinic.test`، عندما `ALLOW_RESERVED_TLD_EMAILS=true` للتجربة المحلية، ويجب تعطيله في بيئة الإنتاج.
 
-**الاختبارات الرئيسية:** `tests/test_services/test_scheduling_service.py`، `tests/test_services/test_appointment_management.py`، `tests/test_controllers/test_appointment_routes.py`، `tests/test_controllers/test_appointment_management_routes.py`، و`tests/test_controllers/test_appointment_attachments.py`.
+**الاختبارات الرئيسية:** `tests/test_services/test_scheduling_service.py`، `tests/test_services/test_fr8_scheduling.py`، `tests/test_controllers/test_appointment_routes.py`، و`tests/test_controllers/test_fr8_routes.py`.
 
 ---
 
@@ -262,7 +249,7 @@ MVC مطلوب في متطلبات المقرر ويجعل كل طبقة قاب�
 appointment_controller.py
   → AppointmentRequestForm
   → SchedulingService.create_request
-  → AppointmentRepository / AttachmentService
+  → AppointmentRepository
   → DB transaction
   → patient/doctor_list.html or patient/appointments.html
 ```
@@ -283,7 +270,6 @@ clinic-portal/
 ├── migrations/versions/   # Schema history
 ├── tests/                 # Service + Controller + Regression tests
 ├── deployment/            # Requirements + Seed + Env example
-├── uploads/               # Private attachments, ignored by Git
 └── README.md
 ```
 
@@ -292,14 +278,14 @@ clinic-portal/
 - MySQL 8 للإنتاج وSQLite للتطوير والاختبارات المحلية.
 - ملفات الهجرة مضمّنة في Git وتُطبّق بـ `flask --app src.app:app db upgrade`.
 - لا تُنشأ migration ابتدائية ثانية لقاعدة موجودة.
-- `7fa2c91d5e30` ل Bonus workflows، و`a1b2c3d4e5f6` لمرفقات المواعيد.
+- `7fa2c91d5e30` ل Bonus workflows.
 - عند تغيير النماذج يجب مراجعة migration جديد واختبار `Upgrade/Check`.
 
 **سلسلة الهجرات الحالية:**
 
 ```text
 9228e5c0818d → c8b1b9eeea4e → 6c4fe8b05319 → 4f21a7c9b63d
-→ 7fa2c91d5e30 → b7d4e2a91c60 → a1b2c3d4e5f6
+→ 7fa2c91d5e30 → b7d4e2a91c60
 ```
 
 **البيانات الأساسية:** `User` و`Doctor` و`Specialty` للمستخدمين والملف المهني؛ `Appointment` و`WorkingHours` و`Notification` للمواعيد؛ `VisitReport` و`FollowUpRequest` للتقارير والمتابعة؛ `Prescription` و`Medicine` و`StockMovement` للصيدلية؛ `LabRequest` و`LabResult` و`LabSpecimenEvent` للتحاليل؛ و`EquipmentRequest` و`EquipmentAsset` و`EquipmentMaintenance` للأجهزة.
@@ -310,11 +296,11 @@ clinic-portal/
 
 | ID | التنفيذ | حالة التحقق |
 |---|---|---|
-| NFR1 — الأمن | bcrypt، حراس الأدوار، فحص المالك/العلاقة، CSRF، والمرفقات الخاصة | مغطى باختبارات الأدوار والخصوصية وCSRF. |
+| NFR1 — الأمن | bcrypt، حراس الأدوار، فحص المالك/العلاقة، وCSRF | مغطى باختبارات الأدوار والخصوصية وCSRF. |
 | NFR2 — سهولة الاستخدام | لوحات تحكم وأوامر وواجهات واضحة وحالات فراغ | يحتاج Demo/Usability check بشريًا لقياس الوقت تحت خمس دقائق. |
 | NFR3 — الأداء | Indexes وEager loading وحدود الاستعلامات | لم يُجرِ load test لـ 100 مستخدم خلال 3 ثوانٍ محليًا، ولا يُدّعى تحقيقه. |
 | NFR4 — الموثوقية | المعاملات وConstraints وLocks والتحديثات الشرطية | اختبارات تزامن SQLite ناجحة؛ اختبار MySQL smoke اختياري عند توفر خدمة. |
-| NFR5 — القابلية للصيانة | MVC وOOP modular والاختبارات | **88% total coverage** في آخر تشغيل، أعلى من الحد 70%. |
+| NFR5 — القابلية للصيانة | MVC وOOP modular والاختبارات | نتائج التغطية scoped ومؤرخة في `test_evidence.md`؛ لا تُعرض كـ whole-project coverage. |
 
 ---
 
@@ -331,20 +317,15 @@ PYTHONPATH=. pytest -q -p no:cacheprovider \
 ### آخر نتيجة كاملة — SQLite
 
 ```text
-146 passed, 1 skipped, 41 warnings
-TOTAL coverage: 88%
-```
-
-### تشغيل Bonus المستهدف
-
-```text
-17 passed, 3 warnings
+216 passed, 1 skipped
+Controller coverage: 91.30%
+Repository coverage: 94.18%
 ```
 
 ### ماذا تغطي الاختبارات؟
 
 - المصادقة والأدوار وقفل الحساب وإدارة المستخدمين وملف الطبيب.
-- الدليل والطلبات والجدولة والإلغاء وإعادة الجدولة والمرفقات.
+- الدليل والطلبات والجدولة والإلغاء وإعادة الجدولة.
 - حدود التعارض وسباقات الجدولة وطلبات مكررة بين threadين.
 - التقارير والمتابعة وخصوصية التاريخ والوصفات والمخزون.
 - حالات التحاليل والنتائج وسلسلة العينة والأجهزة.
@@ -355,9 +336,9 @@ TOTAL coverage: 88%
 
 - الاختبار `skipped` هو MySQL smoke test الاختياري، ولم يتوفر MySQL محليًا في هذا التشغيل.
 - workflow GitHub Actions مُهيأ لـ SQLite وMySQL 8، لكن لا يُدّعى نتيجة MySQL للشجرة الحالية.
-- **88% ليست 100%**، ولا توجد guarantee أن كل سيناريو الإنتاج مخبر به.
+- الأرقام scoped وليست whole-project coverage، ولا توجد guarantee أن كل سيناريو الإنتاج مخبر به.
 
-التفاصيل الكاملة في [Test Evidence](test_evidence_scheduling.md).
+التفاصيل الكاملة في [Test Evidence](test_evidence.md).
 
 ---
 
@@ -432,7 +413,7 @@ flask --app src.app:app run --debug
 ### ماذا يحدث عند Reschedule conflict؟
 ترفض العملية قبل تغيير الحالة أو الوقت، وتتم Rollback، ويبقى الموعد الأصلي سليمًا. لا تُرسل notifications نجاح إلا بعد Commit.
 
-### كيف تحمون المرفقات؟
+### ما وضع مرفقات الموعد؟
 الملفات خارج `static`، بأسماء مولّدة، مع Metadata في قاعدة البيانات وpermission check في كل download. لا يُسمح بالوصول المباشر عبر public.
 
 ### كيف يثبت أن الطبيب يرى patient history فقط لمريض مرتبط؟
@@ -447,8 +428,8 @@ flask --app src.app:app run --debug
 ### لماذا Bonus منفصل عن SRS؟
 لأنه optional addition وليس requirement رسميًا. BR-01–BR-05 موثقون ومختبرون بشكل مستقل ولا يغيرون FR1–FR20.
 
-### لماذا التغطية 88% وليست 100%؟
-لأنها نتيجة `coverage.py` فعلية على الكود الحالي، وليست ادعاءً. الأسطر المتبقية غالبًا شعب قاعدة بيانات خاصة أو معالجات أخطاء نادرة.
+### ما مستوى التغطية المقاس؟
+في SQLite، تغطية وحدات Controllers هي 91.30% وتغطية Repositories هي 94.18%، بقياس منفصل مع حد أدنى 80%. هذه ليست تغطية كاملة للمشروع؛ التفاصيل والأمر موجودان في `test_evidence.md`.
 
 ### ماذا عن MySQL؟
 نتيجة SQLite المحلية ناجحة، أما MySQL smoke test فهو opt-in ويحتاج disposable MySQL 8 database وCI service.
@@ -469,7 +450,7 @@ flask --app src.app:app run --debug
 2. **النطاق:** FR1–FR20 وNFR1–NFR5، مع فصل Bonus بوضوح.
 3. **الأدوار والتدفق:** عرض Workflow من المريض إلى الطبيب والإدارة ثم الصيدلية والتحاليل والأجهزة.
 4. **معمارية MVC:** شرح Model/View/Controller مع مثال طلب موعد.
-5. **Person 3:** عرض FR4–FR8 والمرفقات والمتابعة وقرارات التعارض والتزامن.
+5. **Person 3:** عرض FR4–FR8 والمتابعة وقرارات التعارض والتزامن.
 6. **Bonus:** عرض BR-01–BR-05 باعتباره قيمة إضافية اختياريًا.
 7. **الاختبار:** عرض النتائج الفعلية وحدود MySQL وNFR2/NFR3.
 8. **الDemo:** تنفيذ سيناريو قصير وإظهار الشاشة والنتيجة المتوقعة.
@@ -490,7 +471,7 @@ flask --app src.app:app run --debug
 - لم يُجرِ تشغيل MySQL محليًا في آخر تحقق.
 - لم يُجرِ اختبار تحميل لـ 100 مستخدم.
 - قياس سهولة الاستخدام تحت خمس دقائق يحتاج إلى تقييم بشري.
-- التغطية المقاسة **88%** وليس 100%.
+- التغطية المقاسة أرقام التغطية في `test_evidence.md` scoped لوحدات Controllers وRepositories وليست 100%.
 - اقتراح FR23 للحساسية غير معتمد ولا مُنفذ.
 
 ---
@@ -501,7 +482,7 @@ flask --app src.app:app run --debug
 - [مطابقة SRS](SRS.md)
 - [معمارية MVC](Design.md)
 - [Integration Contract](integration_contract.md)
-- [Test Evidence](test_evidence_scheduling.md)
+- [Test Evidence](test_evidence.md)
 - تفاصيل Bonus وأنواع BR-01–BR-05: القسم 4 في هذا الدليل.
 - [Phase 2 SRS PDF](phases/Phase-2%20SRS.pdf)
 - [Phase 3 SDD PDF](phases/phase%203.pdf)
