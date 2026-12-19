@@ -8,11 +8,11 @@ Sources: [Phase 2 SRS](phases/Phase-2%20SRS.pdf), UC9–UC14 and NFR1/NFR4; [Pha
 |---|---|---|
 | FR9 / UC9 | `ClinicalService.save_report`, consultation form, unique appointment/report | Complete; owner only, `Confirmed` → `Completed`, severity/diagnosis/notes required |
 | FR10 / UC10 | `FollowUpRequest`, existing admin calendar | Complete for the requested creation/visibility scope; admin scheduling/closing the follow-up itself is a separate scheduling-module task |
-| FR11 / UC11 | `doctor_history`, `AccessGuard`, history template | Partial; reports and prescriptions implemented, actual published lab results depend on FR15–FR17 |
+| FR11 / UC11 | `doctor_history`, `AccessGuard`, history template, `LabService.list_published_results` | Complete; reports, prescriptions, and published lab results are integrated behind the doctor–patient guard |
 | FR12 / UC12 | `issue_prescription`, active catalogue, prescription builder | Complete; one prescription per completed visit report, 1–20 distinct active medicine lines |
-| FR13 / UC13 | `process_prescription`, pharmacy queue, movements, notification, doctor history | Core complete; partial end-to-end until FR20 displays the status to patients. The patient service contract exposes it already. SQLite contention tested; live MySQL contention not tested. |
+| FR13 / UC13 | `process_prescription`, pharmacy queue, movements, notification, doctor history, patient records | Complete end-to-end; dispensing status is visible to the doctor and patient. SQLite contention tested; live MySQL contention is covered by the opt-in CI smoke path, not claimed locally. |
 | FR14 / UC14 | inventory add/list/update/deactivate, version checks | Complete; deactivate rather than delete so historical prescriptions stay readable |
-| Proposed FR23 | None | Awaiting team approval, not in the original SRS; see [proposed addendum](srs_addendum.md) |
+| Proposed FR23 | None | Awaiting team approval, not in the original SRS; see the unapproved-proposal note in the [Phase 5 guide](Phase-5-Final-Project.md) |
 
 ## Data model and scheduling
 
@@ -45,21 +45,29 @@ Use request-authenticated, database-loaded `User` objects as actors, never clien
 | `DispensingService.inventory(pharmacist)` / `add_medicine(pharmacist, *, name, stock_quantity)` | List of active/inactive `Medicine` rows / new `Medicine` |
 | `DispensingService.change_stock(pharmacist, medicine_id, *, version, stock_quantity)` / `deactivate_medicine(pharmacist, medicine_id, *, version)` | `None` on success; stale/inactive revisions return 409; no physical delete |
 
-### FR20 handoff
+### FR20 implementation
 
-In the future patient controller, require `ROLE_PATIENT` before calling:
+`PatientRecordsService.get_records(patient_id)` builds display-only reports,
+prescriptions, and published lab results for the authenticated patient. The
+`patient_records` controller requires `ROLE_PATIENT`; `/patient/records` and the
+CSV export use `current_user.id`, while `/patient/records/<patient_id>` rejects a
+different subject. The template escapes display fields and the controller sets
+`Cache-Control: no-store`.
 
-```python
-records = ClinicalService().patient_records(current_user)
-return render_template("patient/my_records.html", reports=records.reports,
-                       prescriptions=records.prescriptions)
-```
+Both clinical collections are newest first. `prescription.status` exposes the
+four SRS labels; items expose medicine, dose, duration, prescribed quantity, and
+dispensed quantity. Lab results include only published values and safe specimen
+event labels/timestamps.
 
-Both collections are newest first. `report` exposes visit info, severity, diagnosis, notes and published time. `prescription.status` exposes the four SRS labels; `prescription.items` exposes `medicine.name`, `dose`, `duration_days`, `quantity`, and `dispensed_quantity`. Render explicit display fields only (not the raw models), escape them with Jinja, and return `Cache-Control: no-store`. This change does not implement the FR20 page or lab access for patients.
+### Lab integration (FR11 and FR17)
 
-### Lab handoff (FR11)
-
-The Lab owner implements `PublishedLabResults.list_published_results(*, doctor, patient_id: int) -> Sequence[PublishedLabResult]` in their service/adapter. `PublishedLabResult(test_name: str, summary: str, published_at: datetime)` contains display-only, already-published data for exactly that patient. Use comparable UTC datetimes; validate the doctor’s access in the Lab service if it is called outside this guarded flow. Do not expose drafts, unpublished values or internal attachments. At app startup set `app.extensions['published_lab_results']` to the adapter, or pass it to `ClinicalService(lab_results=...)`. `None` in history means no adapter installed, whereas `()` means the adapter returned no published records. The route passes the authorized doctor and patient ID only after `AccessGuard`; no lab tables/repositories are queried from Clinical.
+`clinical_controller.patient_history` passes `LabService()` to
+`ClinicalService`, so the history includes `LabService.list_published_results`.
+That service checks the doctor–patient relationship and returns only published
+results. The patient records service independently scopes lab results to the
+authenticated patient; internal staff notes and specimen custody details are not
+exposed. `None` in the clinical history means no lab adapter was supplied, while
+`()` means the adapter returned no published records.
 
 ### Dispensing state and concurrency
 
@@ -82,4 +90,6 @@ All write routes use Flask-WTF and global CSRF. The application uses `no-store` 
 | `pharmacy.change_stock` POST `/pharmacy/inventory/<medicine_id>/stock` | Pharmacist | same inventory page on validation/conflict; prefixed `stock-<id>` form |
 | `pharmacy.deactivate_medicine` POST `/pharmacy/inventory/<medicine_id>/deactivate` | Pharmacist | same inventory page on validation/conflict; prefixed `remove-<id>` form |
 
-Successful writes redirect with 303. There are no new patient endpoints or allergy tables/routes. Migration `6c4fe8b05319` follows scheduling revision `c8b1b9eeea4e`; coordinate an Alembic merge revision if a parallel module creates a sibling head, and review conflicts in `deployment/seed.py` before merging.
+Successful writes redirect with 303 (the existing appointment-request redirect uses Flask's default 302). No allergy tables/routes are added because FR23 is only a proposal.
+
+The integrated scheduling contract also includes admin user routes under `/admin/users`, FR8 routes under `/admin/appointments`, and private attachment download at `/appointments/attachments/<attachment_id>/download`. The latest checked-in migration is `a1b2c3d4e5f6` (appointment attachments), following `b7d4e2a91c60`; review the complete linear migration history before upgrading an existing database.

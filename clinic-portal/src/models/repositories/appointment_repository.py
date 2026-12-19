@@ -1,6 +1,5 @@
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import func
 from sqlalchemy.orm import joinedload, selectinload
 
 from src.extensions import db
@@ -9,11 +8,11 @@ from src.models.entities.appointment import (
     MAX_SLOT_MINUTES,
     Appointment,
     AppointmentStatus,
-    Notification,
     WorkingHours,
 )
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, Doctor, Specialty, User
 from src.models.repositories.base import BaseRepository
+from src.models.repositories.appointment_notification_adapter import AppointmentNotificationAdapter
 
 DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 
@@ -21,6 +20,19 @@ DONE_FOLLOW_UP_STATUSES = ("Scheduled", "Completed", "Cancelled", "Closed")
 class AppointmentRepository(BaseRepository):
     def __init__(self):
         super().__init__(Appointment)
+        self.notification_adapter = AppointmentNotificationAdapter()
+
+    def add_notification(self, user_id, title, body):
+        return self.notification_adapter.add_notification(user_id, title, body)
+
+    def list_notifications(self, user_id, unread_only=False):
+        return self.notification_adapter.list_notifications(user_id, unread_only)
+
+    def count_unread(self, user_id):
+        return self.notification_adapter.count_unread(user_id)
+
+    def get_notification(self, notification_id, user_id):
+        return self.notification_adapter.get_notification(notification_id, user_id)
 
     def list_active_specialties(self):
         stmt = (
@@ -71,6 +83,17 @@ class AppointmentRepository(BaseRepository):
         )
         return list(db.session.execute(stmt).scalars().all())
 
+    def has_doctor_patient_appointment(self, doctor_id, patient_id):
+        statement = (
+            db.select(Appointment.id)
+            .where(
+                Appointment.doctor_id == doctor_id,
+                Appointment.patient_id == patient_id,
+            )
+            .limit(1)
+        )
+        return db.session.scalar(statement) is not None
+
     @staticmethod
     def _is_sqlite():
         return db.session.get_bind().dialect.name == "sqlite"
@@ -83,7 +106,13 @@ class AppointmentRepository(BaseRepository):
                 .values(specialty_id=Doctor.specialty_id)
             )
         else:
-            db.session.get(Doctor, doctor_id, with_for_update=True)
+            statement = (
+                db.select(Doctor)
+                .where(Doctor.user_id == doctor_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            return db.session.execute(statement).scalar_one_or_none()
 
     def lock_patient(self, patient_id):
         if self._is_sqlite():
@@ -93,7 +122,21 @@ class AppointmentRepository(BaseRepository):
                 .values(failed_login_attempts=User.failed_login_attempts)
             )
         else:
-            db.session.get(User, patient_id, with_for_update=True)
+            statement = (
+                db.select(User)
+                .where(User.id == patient_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            return db.session.execute(statement).scalar_one_or_none()
+
+    def get_for_update(self, record_id):
+        statement = db.select(Appointment).where(Appointment.id == record_id)
+        if not self._is_sqlite():
+            statement = statement.with_for_update()
+        return db.session.execute(
+            statement.execution_options(populate_existing=True)
+        ).scalar_one_or_none()
 
     def get_working_hours(self, doctor_id, weekday):
         stmt = db.select(WorkingHours).where(
@@ -125,6 +168,23 @@ class AppointmentRepository(BaseRepository):
                 joinedload(Appointment.doctor).joinedload(Doctor.specialty),
             )
             .order_by(Appointment.requested_at)
+        )
+        return db.session.execute(stmt).scalars().all()
+
+    def list_scheduled_appointments(self):
+        stmt = (
+            db.select(Appointment)
+            .where(
+                Appointment.status.in_(
+                    (AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED)
+                ),
+                Appointment.scheduled_at.is_not(None),
+            )
+            .options(
+                joinedload(Appointment.patient),
+                joinedload(Appointment.doctor).joinedload(Doctor.user),
+            )
+            .order_by(Appointment.scheduled_at)
         )
         return db.session.execute(stmt).scalars().all()
 
@@ -194,32 +254,3 @@ class AppointmentRepository(BaseRepository):
                 .joinedload(Doctor.user),
             )
         return db.session.execute(stmt).scalars().all()
-
-    def add_notification(self, user_id, title, body):
-        note = Notification(user_id=user_id, title=title, body=body)
-        db.session.add(note)
-        return note
-
-    def list_notifications(self, user_id, unread_only=False):
-        stmt = (
-            db.select(Notification)
-            .where(Notification.user_id == user_id)
-            .order_by(Notification.created_at.desc(), Notification.id.desc())
-        )
-        if unread_only:
-            stmt = stmt.where(Notification.is_read.is_(False))
-        return db.session.execute(stmt).scalars().all()
-
-    def count_unread(self, user_id):
-        stmt = db.select(func.count(Notification.id)).where(
-            Notification.user_id == user_id,
-            Notification.is_read.is_(False),
-        )
-        return db.session.execute(stmt).scalar_one()
-
-    def get_notification(self, notification_id, user_id):
-        stmt = db.select(Notification).where(
-            Notification.id == notification_id,
-            Notification.user_id == user_id,
-        )
-        return db.session.execute(stmt).scalar_one_or_none()

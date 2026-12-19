@@ -16,13 +16,21 @@ from flask_login import current_user, login_required
 from src.exceptions import Conflict, NotFound, ValidationError
 from src.controllers.forms.appointment_forms import(
     AppointmentRequestForm,
+    CancelAppointmentForm,
     NotificationReadForm,
+    RescheduleAppointmentForm,
     ScheduleAppointmentForm,
 )
 from src.models.entities.user import ROLE_ADMIN, ROLE_DOCTOR, ROLE_PATIENT
 from src.models.services.access_guard import require_role
 from src.models.services.scheduling_service import SchedulingService
 appointment_bp = Blueprint("appointment", __name__)
+
+
+@appointment_bp.after_request
+def no_store(response):
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _int_arg(value):
@@ -74,9 +82,17 @@ def _follow_up_rows(items):
     return rows
 
 
-def _render_admin_schedule(form=None, error=None, status=200):
+def _admin_schedule_url(appt):
+    params = {"doctor_id": appt.doctor_id}
+    if appt.scheduled_at is not None:
+        params["date"] = appt.scheduled_at.date().isoformat()
+    return url_for("appointment.admin_schedule", **params)
+
+
+def _render_admin_schedule(form=None, error=None, status=200, fr8_error=None):
     service = SchedulingService()
     pending = service.get_pending_requests()
+    scheduled = service.get_scheduled_appointments()
     doctors = service.get_doctors()
 
     request_id = (
@@ -114,6 +130,7 @@ def _render_admin_schedule(form=None, error=None, status=200):
         render_template(
             "admin/calendar.html",
             pending_requests=pending,
+            scheduled_appointments=scheduled,
             selected_request=selected,
             follow_ups=_follow_up_rows(service.get_open_follow_ups()),
             doctors=doctors,
@@ -122,6 +139,9 @@ def _render_admin_schedule(form=None, error=None, status=200):
             day_view=day_view,
             form=form,
             error_message=error,
+            fr8_error=fr8_error,
+            cancel_form=CancelAppointmentForm(),
+            reschedule_form=RescheduleAppointmentForm(),
         ),
         status,
     )
@@ -194,6 +214,49 @@ def schedule():
             date=appt.scheduled_at.date().isoformat(),
         )
     )
+
+
+@appointment_bp.post("/appointments/<int:appointment_id>/cancel")
+@require_role(ROLE_ADMIN)
+def cancel_appointment(appointment_id):
+    if not CancelAppointmentForm().validate_on_submit():
+        abort(400)
+    try:
+        appt = SchedulingService().cancel_appointment(
+            appointment_id=appointment_id, admin_id=current_user.id
+        )
+    except Conflict as exc:
+        return _render_admin_schedule(fr8_error=str(exc), status=409)
+    except ValidationError as exc:
+        return _render_admin_schedule(fr8_error=str(exc), status=422)
+    except NotFound:
+        abort(404)
+    flash(f"Appointment #{appt.id} cancelled and both parties notified.", "success")
+    return redirect(_admin_schedule_url(appt))
+
+
+@appointment_bp.post("/appointments/<int:appointment_id>/reschedule")
+@require_role(ROLE_ADMIN)
+def reschedule_appointment(appointment_id):
+    form = RescheduleAppointmentForm()
+    if not form.validate_on_submit():
+        return _render_admin_schedule(
+            fr8_error="Please enter a valid new date and time.", status=422
+        )
+    try:
+        appt = SchedulingService().reschedule_appointment(
+            appointment_id=appointment_id,
+            scheduled_at=form.scheduled_at.data,
+            admin_id=current_user.id,
+        )
+    except Conflict as exc:
+        return _render_admin_schedule(fr8_error=str(exc), status=409)
+    except ValidationError as exc:
+        return _render_admin_schedule(fr8_error=str(exc), status=422)
+    except NotFound:
+        abort(404)
+    flash(f"Appointment #{appt.id} moved and both parties notified.", "success")
+    return redirect(_admin_schedule_url(appt))
 
 
 @appointment_bp.get("/appointments/api/slots")

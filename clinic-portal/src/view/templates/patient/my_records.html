@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}My records · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h2>My records</h2>
+        <p>Your visit reports, prescriptions and published lab results.</p>
+        <a class="btn btn--primary" href="{{ url_for('patient_records.export_my_records') }}">Download my records (CSV)</a>
+    </section>
+
+    <section class="card">
+        <h3>Visit reports</h3>
+        {% if not records.reports_available %}
+            <p class="empty-state">Visit reports will appear here when the clinical service is connected.</p>
+        {% elif not records.reports %}
+            <p class="empty-state">No visit reports yet.</p>
+        {% else %}
+            {% for report in records.reports %}
+                <article class="request-panel">
+                    <h4>{{ report.get('diagnosis') or 'Visit report' }}</h4>
+                    <p>
+                        {{ report.get('published_at') or report.get('created_at') or 'Date unavailable' }}
+                        {% if report.get('doctor_name') %} · Dr. {{ report.get('doctor_name') }}{% endif %}
+                    </p>
+                    {% if report.get('severity') %}<p><strong>Severity:</strong> {{ report.get('severity') }}</p>{% endif %}
+                    {% if report.get('notes') %}<p>{{ report.get('notes') }}</p>{% endif %}
+                </article>
+            {% endfor %}
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h3>Prescriptions</h3>
+        {% if not records.prescriptions_available %}
+            <p class="empty-state">Prescriptions will appear here when the dispensing service is connected.</p>
+        {% elif not records.prescriptions %}
+            <p class="empty-state">No prescriptions yet.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Prescription</th><th>Issued</th><th>Dispensing status</th><th>Items</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for prescription in records.prescriptions %}
+                            <tr>
+                                <td>#{{ prescription.get('id', '—') }}</td>
+                                <td>{{ prescription.get('issued_at') or '—' }}</td>
+                                <td>{{ status_badge(prescription.get('status', 'Unknown')) }}</td>
+                                <td>
+                                    {% for item in prescription.get('items', []) %}
+                                        <div>{{ item.get('medicine_name', item.get('name', 'Medicine')) }} · {{ item.get('dose', '') }}</div>
+                                    {% else %}—{% endfor %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h3>Lab results</h3>
+        {% if not records.lab_results %}
+            <p class="empty-state">No published lab results yet.</p>
+        {% else %}
+            {% for result in records.lab_results %}
+                <article class="request-panel">
+                    <h4>{{ result.test_name }} · request #{{ result.request_id }}</h4>
+                    <p>{{ result.published_at.strftime('%Y-%m-%d %H:%M') }} · Dr. {{ result.doctor_name }}</p>
+                    {% if result.is_critical %}<div class="inline-error" role="alert"><strong>Critical result:</strong> please contact your doctor promptly.</div>{% endif %}
+                    {% if result.specimen_id %}<p class="muted">Specimen ID: {{ result.specimen_id }}</p>{% endif %}
+                    {% if result.specimen_timeline %}
+                        <details><summary>Sample timeline</summary>
+                            <ol>{% for event in result.specimen_timeline %}<li>{{ event.event_type }} · {{ event.created_at.strftime('%Y-%m-%d %H:%M') }}</li>{% endfor %}</ol>
+                        </details>
+                    {% endif %}
+                    <pre>{{ result['values']|tojson(indent=2) }}</pre>
+                    {% if result.comments %}<p>{{ result.comments }}</p>{% endif %}
+                </article>
+            {% endfor %}
+        {% endif %}
+    </section>
+{% endblock %}

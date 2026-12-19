@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/form.html" import field_errors %}
+
+{% block title %}Equipment assets · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading page-heading--split">
+        <div>
+            <h2>Equipment maintenance</h2>
+            <p>Register assets and track calibration and preventive-maintenance dates.</p>
+        </div>
+        <a class="btn" href="{{ url_for('equipment.queue') }}">Equipment requests</a>
+    </section>
+
+    {% if error_message %}<div class="inline-error" role="alert">{{ error_message }}</div>{% endif %}
+
+    <section class="card">
+        <h3>Register an asset</h3>
+        <form method="post" action="{{ url_for('equipment.assets') }}" class="calendar-controls">
+            {{ asset_form.hidden_tag() }}
+            <div class="form-field{% if asset_form.asset_tag.errors %} form-field--invalid{% endif %}">
+                {{ asset_form.asset_tag.label }}{{ asset_form.asset_tag() }}{{ field_errors(asset_form.asset_tag) }}
+            </div>
+            <div class="form-field{% if asset_form.name.errors %} form-field--invalid{% endif %}">
+                {{ asset_form.name.label }}{{ asset_form.name() }}{{ field_errors(asset_form.name) }}
+            </div>
+            <div class="form-field{% if asset_form.next_maintenance_date.errors %} form-field--invalid{% endif %}">
+                {{ asset_form.next_maintenance_date.label }}{{ asset_form.next_maintenance_date() }}{{ field_errors(asset_form.next_maintenance_date) }}
+            </div>
+            <div class="form-field{% if asset_form.calibration_due_date.errors %} form-field--invalid{% endif %}">
+                {{ asset_form.calibration_due_date.label }}{{ asset_form.calibration_due_date() }}{{ field_errors(asset_form.calibration_due_date) }}
+            </div>
+            {{ asset_form.submit(class="btn btn--primary") }}
+        </form>
+    </section>
+
+    {% if not assets %}
+        <section class="card empty-state">No active equipment assets are registered yet.</section>
+    {% else %}
+        {% for row in assets %}
+            {% set asset = row.asset %}
+            <section class="card">
+                <div class="page-heading--split">
+                    <div>
+                        <h3>{{ asset.name }} · {{ asset.asset_tag }}</h3>
+                        <p>Next due: {{ row.due_type or 'Not scheduled' }} · {{ row.due_date.isoformat() if row.due_date else '—' }}</p>
+                    </div>
+                    {{ status_badge(row.status) }}
+                </div>
+                <dl class="meta-list">
+                    <div><dt>Maintenance due</dt><dd>{{ asset.next_maintenance_date.isoformat() if asset.next_maintenance_date else 'Not scheduled' }}</dd></div>
+                    <div><dt>Calibration due</dt><dd>{{ asset.calibration_due_date.isoformat() if asset.calibration_due_date else 'Not scheduled' }}</dd></div>
+                </dl>
+
+                <details>
+                    <summary>Maintenance history ({{ asset.maintenance_entries|length }})</summary>
+                    {% if asset.maintenance_entries %}
+                        <ol>
+                            {% for entry in asset.maintenance_entries %}
+                                <li>{{ entry.maintenance_type }} on {{ entry.performed_on.isoformat() }} · recorded by {{ entry.manager.name }}{% if entry.next_due_date %} · next due {{ entry.next_due_date.isoformat() }}{% endif %}{% if entry.note %}<div class="muted">{{ entry.note }}</div>{% endif %}</li>
+                            {% endfor %}
+                        </ol>
+                    {% else %}
+                        <p class="muted">No maintenance actions recorded.</p>
+                    {% endif %}
+                </details>
+
+                <details>
+                    <summary>Record maintenance or calibration</summary>
+                    <form method="post" action="{{ url_for('equipment.record_maintenance', asset_id=asset.id) }}">
+                        {{ maintenance_forms[asset.id].hidden_tag() }}
+                        <div class="form-field{% if maintenance_forms[asset.id].maintenance_type.errors %} form-field--invalid{% endif %}">
+                            {{ maintenance_forms[asset.id].maintenance_type.label }}{{ maintenance_forms[asset.id].maintenance_type() }}{{ field_errors(maintenance_forms[asset.id].maintenance_type) }}
+                        </div>
+                        <div class="form-field{% if maintenance_forms[asset.id].performed_on.errors %} form-field--invalid{% endif %}">
+                            {{ maintenance_forms[asset.id].performed_on.label }}{{ maintenance_forms[asset.id].performed_on() }}{{ field_errors(maintenance_forms[asset.id].performed_on) }}
+                        </div>
+                        <div class="form-field{% if maintenance_forms[asset.id].next_due_date.errors %} form-field--invalid{% endif %}">
+                            {{ maintenance_forms[asset.id].next_due_date.label }}{{ maintenance_forms[asset.id].next_due_date() }}{{ field_errors(maintenance_forms[asset.id].next_due_date) }}
+                        </div>
+                        <div class="form-field{% if maintenance_forms[asset.id].note.errors %} form-field--invalid{% endif %}">
+                            {{ maintenance_forms[asset.id].note.label }}{{ maintenance_forms[asset.id].note() }}{{ field_errors(maintenance_forms[asset.id].note) }}
+                        </div>
+                        {{ maintenance_forms[asset.id].submit(class="btn") }}
+                    </form>
+                </details>
+            </section>
+        {% endfor %}
+    {% endif %}
+{% endblock %}

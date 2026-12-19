@@ -1,0 +1,168 @@
+@startuml
+' High-level class diagram for the architecture bonus implementation.
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam backgroundColor white
+
+title Clinic Portal — Application and Domain Architecture
+
+package "Application Factory / Configuration" {
+  class create_app <<factory>> {
+    +create_app(config_name=None, config_object=None): Flask
+  }
+  class Config
+  class DevelopmentConfig
+  class TestingConfig
+  class ProductionConfig
+  class ProductionConfigValidator {
+    +validate_production_config(config)
+  }
+  create_app ..> DevelopmentConfig : default / APP_ENV
+  create_app ..> TestingConfig : APP_ENV=testing
+  create_app ..> ProductionConfig : APP_ENV=production
+  create_app ..> ProductionConfigValidator : fail closed
+  DevelopmentConfig --|> Config
+  TestingConfig --|> Config
+  ProductionConfig --|> Config
+}
+
+package "HTTP / Domain Blueprints" {
+  class AuthBlueprint <<Blueprint>>
+  class AppointmentBlueprint <<Blueprint>>
+  class ClinicalBlueprint <<Blueprint>>
+  class PharmacyBlueprint <<Blueprint>>
+  class LabBlueprint <<Blueprint>>
+  class EquipmentBlueprint <<Blueprint>>
+  class AuditBlueprint <<Blueprint>>
+  class PatientRecordsBlueprint <<Blueprint>>
+  class PortalEmail <<WTForms validator>>
+}
+
+package "Services / Patterns" {
+  class SchedulingService
+  class ClinicalService
+  class DispensingService
+  class LabService {
+    +list_published_results(doctor, patient_id)
+  }
+  class EquipmentService
+  class AuditService
+  class PatientRecordsService
+  class AccessGuard
+
+  interface EmailValidationStrategy <<Strategy>> {
+    +validate(address)
+  }
+  class DemoEmailValidationStrategy
+  class PublicEmailValidationStrategy
+  PortalEmail --> EmailValidationStrategy : selected per Flask app
+  DemoEmailValidationStrategy ..|> EmailValidationStrategy
+  PublicEmailValidationStrategy ..|> EmailValidationStrategy
+
+  interface PublishedLabResults <<clinical-facing port>> {
+    +list_published_results(doctor, patient_id)
+  }
+  interface LabResultsProvider <<provider contract>> {
+    +list_published_results(doctor, patient_id): Sequence[object]
+  }
+  class PublishedLabResultsAdapter <<Adapter>> {
+    +list_published_results(doctor, patient_id)
+    -adapt_record(record): PublishedLabResult
+    -utc_datetime(value): datetime
+  }
+  class PublishedLabResult <<DTO>> {
+    +test_name: str
+    +summary: str
+    +published_at: datetime
+    +is_critical: bool
+    +specimen_id: str
+    +specimen_timeline: tuple
+  }
+  LabService ..|> LabResultsProvider
+  PublishedLabResultsAdapter ..|> PublishedLabResults
+  PublishedLabResultsAdapter o--> LabResultsProvider : wraps LabService
+  PublishedLabResultsAdapter ..> PublishedLabResult : normalizes and retains safe metadata
+  ClinicalService --> PublishedLabResults : injected by clinical history route
+  ClinicalBlueprint --> LabService : concrete provider
+}
+
+package "Repositories / Persistence" {
+  class BaseRepository {
+    +get_by_id(id)
+    +get_for_update(id)
+    +add(entity)
+    +flush()
+  }
+  class UserRepository
+  class AppointmentRepository
+  class ClinicalRepository
+  class MedicineRepository
+  class PrescriptionRepository
+  class NotificationRepository
+  class SupportRepository
+  class AuditLogRepository
+  class AppointmentNotificationAdapter <<Adapter>> {
+    +add_notification(user_id, title, body)
+    +list_notifications(user_id, unread_only)
+    +count_unread(user_id)
+    +get_notification(notification_id, user_id)
+  }
+  class SQLAlchemyExtension <<Flask extension>>
+  UserRepository --|> BaseRepository
+  AppointmentRepository --|> BaseRepository
+  MedicineRepository --|> BaseRepository
+  PrescriptionRepository --|> BaseRepository
+  NotificationRepository --|> BaseRepository
+  SupportRepository --|> BaseRepository
+  AuditLogRepository --|> BaseRepository
+  AppointmentRepository *--> AppointmentNotificationAdapter : legacy notification API
+  AppointmentNotificationAdapter --> NotificationRepository : translates calls
+}
+
+AuthBlueprint --> PortalEmail
+AppointmentBlueprint --> SchedulingService
+ClinicalBlueprint --> ClinicalService
+ClinicalBlueprint --> DispensingService
+ClinicalBlueprint --> LabService : supplies concrete provider
+PharmacyBlueprint --> DispensingService
+LabBlueprint --> LabService
+EquipmentBlueprint --> EquipmentService
+AuditBlueprint --> AuditService
+PatientRecordsBlueprint --> PatientRecordsService
+SchedulingService --> AppointmentRepository
+SchedulingService --> UserRepository
+SchedulingService --> NotificationRepository
+ClinicalService --> ClinicalRepository
+ClinicalService --> AccessGuard
+LabService --> SupportRepository
+LabService --> UserRepository
+EquipmentService --> SupportRepository
+EquipmentService --> UserRepository
+AuditService --> AuditLogRepository
+PatientRecordsService --> SupportRepository
+PatientRecordsService --> ClinicalService
+AccessGuard --> AppointmentRepository : relationship query
+AccessGuard --> UserRepository : audit event
+AppointmentRepository ..> NotificationRepository : legacy notification facades
+DispensingService --> ClinicalRepository
+DispensingService --> MedicineRepository
+DispensingService --> PrescriptionRepository
+DispensingService --> NotificationRepository
+UserRepository ..> SQLAlchemyExtension : queries / writes
+AppointmentRepository ..> SQLAlchemyExtension : queries / locks
+ClinicalRepository ..> SQLAlchemyExtension : queries / writes
+MedicineRepository ..> SQLAlchemyExtension : conditional stock updates
+PrescriptionRepository ..> SQLAlchemyExtension : atomic claim / ledger
+NotificationRepository ..> SQLAlchemyExtension : queries / writes
+
+note bottom of SchedulingService
+  Service owns transaction boundaries.
+  Repository locks are retained for appointment scheduling.
+end note
+
+note bottom of DispensingService
+  Conditional prescription claim and stock debit
+  remain inside one atomic command.
+end note
+
+@enduml
