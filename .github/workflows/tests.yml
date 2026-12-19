@@ -18,10 +18,10 @@ jobs:
         working-directory: clinic-portal
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -38,9 +38,9 @@ jobs:
       - name: Controller coverage
         env:
           PYTHONPATH: .
-        run: python -m pytest -q --cov=src.controllers --cov-report=term-missing
+        run: python -m pytest -q --cov=src.controllers --cov-report=term-missing --cov-fail-under=80
 
       - name: Repository coverage
         env:
           PYTHONPATH: .
-        run: python -m pytest -q --cov=src.models.repositories --cov-report=term-missing
+        run: python -m pytest -q --cov=src.models.repositories --cov-report=term-missing --cov-fail-under=80

@@ -1,7 +1,7 @@
 from sqlalchemy.orm import joinedload
 
 from src.extensions import db
-from src.models.entities.user import AuditLog, Doctor, User
+from src.models.entities.user import AuditLog, Doctor, Specialty, User, ROLE_ADMIN
 from src.models.repositories.base import BaseRepository
 
 
@@ -38,6 +38,27 @@ class UserRepository(BaseRepository):
         return db.session.execute(
             statement.execution_options(populate_existing=True)
         ).scalar_one_or_none()
+
+    def list_accounts(self, role=None):
+        statement = db.select(User).options(joinedload(User.doctor_profile)).order_by(User.name, User.id)
+        if role:
+            statement = statement.where(User.role == role)
+        return db.session.execute(statement).unique().scalars().all()
+
+    def list_specialties(self):
+        statement = db.select(Specialty).order_by(Specialty.name, Specialty.id)
+        return db.session.execute(statement).scalars().all()
+
+    def get_specialty(self, specialty_id):
+        if specialty_id is None:
+            return None
+        return db.session.get(Specialty, specialty_id)
+
+    def count_active_admins(self):
+        statement = db.select(db.func.count(User.id)).where(
+            User.role == ROLE_ADMIN, User.account_status == "active"
+        )
+        return db.session.execute(statement).scalar_one()
 
     def find_by_email(self, email: str):
         statement = db.select(User).where(

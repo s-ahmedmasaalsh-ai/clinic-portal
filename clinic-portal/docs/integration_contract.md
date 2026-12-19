@@ -92,4 +92,9 @@ All write routes use Flask-WTF and global CSRF. The application uses `no-store` 
 
 Successful writes redirect with 303 (the existing appointment-request redirect uses Flask's default 302). No allergy tables/routes are added because FR23 is only a proposal.
 
-The integrated scheduling contract also includes admin user routes under `/admin/users`, FR8 routes under `/admin/appointments`, and private attachment download at `/appointments/attachments/<attachment_id>/download`. The latest checked-in migration is `a1b2c3d4e5f6` (appointment attachments), following `b7d4e2a91c60`; review the complete linear migration history before upgrading an existing database.
+Current web entry points are `/admin/users`, `/admin/schedule`, `/appointments/schedule`,
+`/clinical/consultation/<appointment_id>`, `/pharmacy/prescriptions`, and
+`/patient/records`. There are no `/admin/appointments` or appointment-attachment
+routes in the current route map. The checked-in linear migration head is
+`b7d4e2a91c60`; see `migrations/versions/` before upgrading an existing database.
+The optional FR5 attachment question is recorded in `implementation_scope.md`.

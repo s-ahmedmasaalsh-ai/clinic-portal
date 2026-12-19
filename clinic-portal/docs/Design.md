@@ -41,13 +41,13 @@ clinic-portal/
 ├── src/
 │   ├── __init__.py                 # Application factory and blueprint registration
 │   ├── app.py                      # WSGI application entry point
-│   ├── config.py                   # Database, security, and upload settings
+│   ├── config.py                   # Database and security settings
 │   ├── extensions.py               # SQLAlchemy, Flask-Login, CSRF, Migrate
 │   ├── controllers/
 │   │   ├── auth_controller.py
 │   │   ├── appointment_controller.py
 │   │   ├── admin_controller.py
-│   │   ├── doctor_controller.py
+│   │   ├── profile_controller.py
 │   │   ├── clinical_controller.py
 │   │   ├── pharmacy_controller.py
 │   │   ├── lab_controller.py
@@ -58,7 +58,7 @@ clinic-portal/
 │   ├── models/
 │   │   ├── entities/
 │   │   │   ├── user.py             # Users, roles, doctors, specialties, audit
-│   │   │   ├── appointment.py      # Appointments, attachments, notifications, hours
+│   │   │   ├── appointment.py      # Appointments, notifications, hours
 │   │   │   ├── clinical.py         # Visit reports and follow-up requests
 │   │   │   ├── pharmacy.py         # Medicines, prescriptions, stock movements
 │   │   │   └── support.py          # Lab and equipment workflows/assets
@@ -67,8 +67,7 @@ clinic-portal/
 │   │       ├── auth_service.py
 │   │       ├── user_service.py
 │   │       ├── scheduling_service.py
-│   │       ├── attachment_service.py
-│   │       ├── clinical_service.py
+│   │   │       ├── clinical_service.py
 │   │       ├── dispensing_service.py
 │   │       ├── lab_service.py
 │   │       ├── equipment_service.py
@@ -97,9 +96,6 @@ clinic-portal/
   history.
 - `LabRequest`, `LabResult`, and specimen events implement the laboratory flow.
   `EquipmentRequest`, assets, and maintenance entries implement equipment flow.
-- `AppointmentAttachment` stores metadata only. Binary content is kept in the
-  private `UPLOAD_FOLDER` with a generated name; it is never exposed as a public
-  static URL. Downloads pass through `AttachmentService` permission checks.
 
 Alembic migrations are the schema source of truth for deployed databases. Tests
 also use `db.create_all()` for isolated SQLite fixtures; migration upgrade/check
@@ -113,8 +109,7 @@ and downgrade/re-upgrade tests cover the checked-in migration path.
 2. **Authorization:** every private route uses a role guard or login plus an
    object-level check. A doctor must have an appointment relationship with a
    patient before opening that patient's history. Patients can read only their own
-   records and attachments. Assigned doctors and active admins can download an
-   appointment attachment; other users cannot.
+   records. Appointment file attachments are not implemented in this checkout.
 3. **Write protection:** forms use Flask-WTF CSRF. Protected module responses use
    `Cache-Control: no-store`; CSV exports neutralize spreadsheet formula prefixes.
 4. **Scheduling integrity:** confirmation and rescheduling check working hours and
@@ -123,8 +118,6 @@ and downgrade/re-upgrade tests cover the checked-in migration path.
 5. **Request integrity:** clinical, pharmacy, lab, and equipment commands commit
    or roll back their related writes together. Inventory and prescription updates
    use conditional updates to prevent duplicate dispensing/stock debits.
-6. **Upload integrity:** attachment type, non-empty content, and size are checked
-   before storage. Failed database transactions remove newly written files.
 
 ## Verification and operability
 
@@ -133,9 +126,8 @@ and downgrade/re-upgrade tests cover the checked-in migration path.
 - `tests/test_services/` covers business rules and concurrency; `tests/test_controllers/`
   covers routes, roles, CSRF, and privacy; migration and MySQL smoke tests cover
   deployment paths.
-- The latest local SQLite result is **146 passed, 1 skipped with 88% total
-  coverage**. The skipped test is the opt-in MySQL smoke test; a local MySQL run
-  is not claimed. See [test evidence](test_evidence_scheduling.md).
+- Latest local SQLite results and scoped controller/repository coverage are in
+  [test evidence](test_evidence.md); whole-project coverage is not inferred from those figures.
 - NFR2 usability and NFR3 load targets require human/demo or load-test evidence;
   they are not represented as automatically proven by unit tests.
 

@@ -17,9 +17,8 @@ explanation, Person 3 scope, Bonus, demo, and TA questions.
   temporary lockout after repeated failed attempts.
 - Admin user management (add, view, edit, and delete/deactivate accounts),
   appointment scheduling, conflict prevention, cancellation, and rescheduling.
-- Doctor profiles, specialty browsing, appointment requests with optional private
-  attachments, visit reports, follow-up requests, prescriptions, lab requests,
-  and equipment requests.
+- Doctor profiles, specialty browsing, appointment requests visit reports, follow-up requests, prescriptions, lab requests, and equipment
+  requests.
 - Pharmacist prescription processing and medicine inventory management.
 - Laboratory status/result workflows and equipment request/asset workflows.
 - Patient-only access to their own reports, prescriptions with dispensing status,
@@ -58,9 +57,6 @@ Important settings:
 |---|---|
 | `SECRET_KEY` | Required Flask session/CSRF secret; never commit a real value |
 | `DATABASE_URL` | `sqlite:///clinic.db` locally or a MySQL 8 connection string |
-| `UPLOAD_FOLDER` | Private attachment directory; defaults to `uploads/` beside `src/` |
-| `MAX_ATTACHMENT_SIZE` | Maximum bytes per attachment; default 5 MiB |
-| `MAX_CONTENT_LENGTH` | Maximum HTTP request body; default 6 MiB |
 | `ALLOW_DEMO_SEED` | Must be explicitly `true` only for a local/demo database |
 | `ALLOW_RESERVED_TLD_EMAILS` | Allows demo `@clinic.test` addresses locally; use `false` in production |
 | `SESSION_COOKIE_SECURE` | Set `true` when served over HTTPS |
@@ -68,7 +64,7 @@ Important settings:
 
 ## Database migrations
 
-The migrations, including the appointment-attachment table, are checked in.
+The reviewed Alembic migrations are checked in.
 Apply them with:
 
 ```bash
@@ -124,8 +120,7 @@ Open the local URL printed by Flask. A short role-based walkthrough is in
 
 ### Suggested demo flow
 
-1. **Patient:** register or log in, choose a specialty/doctor, optionally attach a
-   PDF/image/document, and submit a request.
+1. **Patient:** register or log in, choose a specialty/doctor, submit an appointment request.
 2. **Admin:** open **Manage users** to add/edit a staff account; open **Schedule
    queue**, select the request, and confirm a free slot. Use **Manage
    appointments** to cancel or reschedule a confirmed visit.
@@ -136,17 +131,13 @@ Open the local URL printed by Flask. A short role-based walkthrough is in
 5. **Patient:** open **My records** to see only their own reports, prescription
    status, and published lab results.
 
-## Private appointment attachments
+## Current scope note
 
-The appointment request form supports PDF, PNG, JPG/JPEG, DOC, and DOCX files.
-Files are limited to 5 MiB each and are stored under `UPLOAD_FOLDER` with generated
-names. They are **not** served from Flask's public static directory.
-
-The database stores the original filename, generated filename, content type, size,
-and uploader. Downloads require login and an authorization check: the owning
-patient, the assigned doctor, or an active admin. Other users receive `403`.
-Uploaded patient files must never be committed to Git; `uploads/*` is ignored
-except for `.gitkeep`.
+Appointment requests are implemented, but private file attachments are not part
+of this checkout. The prior upload/download description was removed because
+there is no corresponding route, service, or model in the current source. Check
+[implementation scope](docs/implementation_scope.md) against the approved PDFs
+before treating attachments as in-scope.
 
 ## MVC structure
 
@@ -184,18 +175,11 @@ Run it with coverage:
 PYTHONPATH=. pytest -q -p no:cacheprovider --cov=src --cov-report=term-missing
 ```
 
-Latest local measurement on **2026-12-17**:
-
-```text
-146 passed, 1 skipped, 41 warnings
-TOTAL coverage: 88%
-```
-
-This exceeds the official NFR5 minimum of 70%; it is a measured SQLite result,
-not a claim of 100% coverage or a guarantee for every deployment. The skipped
-test is the opt-in MySQL smoke test. A local MySQL server was not available for
-this run. The GitHub Actions workflow is configured for a fresh MySQL 8 service,
-but no MySQL result for the current dirty tree is claimed here.
+Latest local measurement on **2026-12-19**: **216 passed, 1 skipped**. Controller
+coverage is **91.30%** and repository coverage is **94.18%**, each measured by a
+separate scoped coverage run with an 80% threshold. This is SQLite evidence, not
+a claim of whole-project coverage or a MySQL guarantee. The skipped test is the
+opt-in MySQL smoke test; no local MySQL server was available.
 
 For a disposable MySQL 8 database, the integration smoke test can be run with:
 
@@ -205,7 +189,7 @@ TEST_DATABASE_URL='mysql+pymysql://user:password@127.0.0.1:3306/clinic_test' \
 PYTHONPATH=. pytest -q -p no:cacheprovider tests/test_mysql_smoke.py
 ```
 
-See [test evidence](docs/test_evidence_scheduling.md) for the test areas and
+See [test evidence](docs/test_evidence.md) for the test areas and
 [the CI workflow](../.github/workflows/clinic-portal.yml) for SQLite/MySQL CI.
 
 ## Documentation and deliverable files
@@ -215,7 +199,9 @@ See [test evidence](docs/test_evidence_scheduling.md) for the test areas and
 - [MVC design and current project structure](docs/Design.md)
 - [Clinical/pharmacy integration contract](docs/integration_contract.md)
 - [Run instructions and demo walkthrough](deployment/run_instructions.md)
-- [Test evidence](docs/test_evidence_scheduling.md)
+- [Test evidence](docs/test_evidence.md)
+- [Implementation scope](docs/implementation_scope.md)
+- [Design changes](docs/design_changes.md)
 - Source code: `src/`
 - Schema migrations: `migrations/versions/`
 - Seed/configuration: `deployment/seed.py`, `deployment/.env.example`

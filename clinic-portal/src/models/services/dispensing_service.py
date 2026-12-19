@@ -9,6 +9,7 @@ from src.models.entities.user import ROLE_DOCTOR, ROLE_PHARMACIST
 from src.models.repositories.clinical_repository import ClinicalRepository
 from src.models.repositories.medicine_repository import MedicineRepository
 from src.models.repositories.prescription_repository import PrescriptionRepository
+from src.models.repositories.user_repository import UserRepository
 from src.models.services.clinical_service import ClinicalService
 from src.models.services.clinical_transactions import (
     MAX_DURATION_DAYS, MAX_ITEMS, MAX_QUANTITY, atomic_command, require_actor, validated_int, validated_text,
@@ -28,6 +29,7 @@ class DispensingService:
         self.medicines = MedicineRepository()
         self.prescriptions = PrescriptionRepository()
         self.clinical = ClinicalService()
+        self.users = UserRepository()
 
     def catalogue(self, doctor):
         require_actor(doctor, ROLE_DOCTOR)
@@ -65,6 +67,10 @@ class DispensingService:
             raise ValidationError("Select only active medicines from the catalogue.")
         prescription = Prescription(report_id=report.id, items=items)
         db.session.add(prescription)
+        db.session.flush()
+        self.users.add_audit(
+            user_id=doctor.id, action="prescription_issued", entity="prescription", entity_id=prescription.id
+        )
         return prescription
 
     def queue(self, pharmacist):
@@ -109,6 +115,9 @@ class DispensingService:
                                "Review the available stock and enter only what was dispensed.")
             item.dispensed_quantity = quantity
             db.session.add(StockMovement(prescription_item_id=item.id, quantity=quantity))
+        self.users.add_audit(
+            user_id=pharmacist.id, action="prescription_processed", entity="prescription", entity_id=prescription.id
+        )
         if status != PrescriptionStatus.DISPENSED:
             db.session.add(Notification(
                 user_id=prescription.report.author_id,
@@ -129,6 +138,10 @@ class DispensingService:
         quantity = validated_int(stock_quantity, "Stock quantity", 0, MAX_QUANTITY)
         medicine = Medicine(name=name, name_key=name_key, stock_quantity=quantity)
         db.session.add(medicine)
+        db.session.flush()
+        self.users.add_audit(
+            user_id=pharmacist.id, action="medicine_added", entity="medicine", entity_id=medicine.id
+        )
         return medicine
 
     @atomic_command

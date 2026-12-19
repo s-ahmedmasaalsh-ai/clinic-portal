@@ -23,7 +23,7 @@
         {% else %}
             <a class="btn btn--primary" href="{{ url_for('clinical.prescription', appointment_id=appointment.id) }}">Issue prescription</a>
         {% endif %}
-    {% elif appointment.status == 'Confirmed' %}
+    {% elif can_report %}
         <form method="post">
             {{ form.hidden_tag() }}
             {{ text_field(form.severity) }}
@@ -34,7 +34,7 @@
             <button type="submit" class="btn btn--primary">Save report and complete visit</button>
         </form>
     {% else %}
-        <p>Only confirmed appointments can receive a report.</p>
+        <p>{% if appointment.status == 'Confirmed' %}This report is unavailable until the appointment starts.{% else %}Only confirmed appointments can receive a report.{% endif %}</p>
     {% endif %}
 </section>
 {% endblock %}

@@ -1,15 +1,19 @@
-from flask import Flask, redirect, render_template, url_for
+from collections.abc import Mapping
+
+from flask import Flask, g, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
 from src.controllers.forms.auth_forms import LogoutForm
-from src.config import Config
+from src.config import Config, config_for_environment, validate_production_config
 from src.extensions import csrf, db, login_manager, migrate
 from src.controllers.forms.auth_forms import LoginForm
 from src.models.entities.user import (
     ROLE_ADMIN,
     ROLE_DOCTOR,
     ROLE_PATIENT,
+    ROLE_LAB_TECHNICIAN,
+    ROLE_EQUIPMENT_MANAGER,
     ROLE_PHARMACIST,
     User,
 )
@@ -29,7 +33,18 @@ def create_app(config_object=Config):
     template_folder="view/templates",
     static_folder="view/static",
 )
-    app.config.from_object(config_object)
+    if isinstance(config_object, str):
+        config_object = config_for_environment(config_object)
+    if isinstance(config_object, Mapping):
+        environment = str(config_object.get("APP_ENV", "development")).lower()
+        app.config.from_object(config_for_environment(environment))
+        app.config.update(config_object)
+    else:
+        app.config.from_object(config_object)
+    if app.config.get("DATABASE_URL"):
+        app.config["SQLALCHEMY_DATABASE_URI"] = app.config["DATABASE_URL"]
+    if app.config.get("APP_ENV") == "production":
+        validate_production_config(app.config)
 
     if app.config.get("BEHIND_PROXY"):
         from werkzeug.middleware.proxy_fix import ProxyFix
@@ -53,11 +68,20 @@ def create_app(config_object=Config):
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Please log in first."
 
+    @app.before_request
+    def refresh_login_user_cache():
+        # Flask test clients can keep an outer app context alive between requests.
+        # Do not let Flask-Login's g-cache preserve a previous account across them.
+        g.pop("_login_user", None)
+
     @login_manager.user_loader
     def load_user(user_id):
         """Flask-Login يستخدمها لتحميل المستخدم من الـ session."""
         try:
-            return db.session.get(User, int(user_id))
+            user = db.session.execute(
+                db.select(User).where(User.id == int(user_id)).execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            return user if user is not None and user.is_active else None
         except (TypeError, ValueError):
             return None
 
@@ -65,16 +89,19 @@ def create_app(config_object=Config):
     from src.models.entities import appointment
     from src.models.entities import clinical, pharmacy
 
-    from src.controllers.appointment_controller import appointment_bp
-    from src.controllers.auth_controller import auth_bp
+    from src.controllers import register_blueprints
 
-    from src.controllers.clinical_controller import clinical_bp
-    from src.controllers.pharmacy_controller import pharmacy_bp
+    register_blueprints(app)
 
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(appointment_bp)
-    app.register_blueprint(clinical_bp)
-    app.register_blueprint(pharmacy_bp)
+    from src.models.services.email_validation import email_validation_strategy
+
+    app.extensions["email_validation_strategy"] = email_validation_strategy(
+        app.config.get("ALLOW_RESERVED_TLD_EMAILS", False)
+    )
+    from src.models.services.lab_service import LabService
+    from src.models.services.lab_results import PublishedLabResultsAdapter
+
+    app.extensions["published_lab_results"] = PublishedLabResultsAdapter(LabService())
 
     @app.context_processor
     def inject_layout_context():
@@ -93,6 +120,8 @@ def create_app(config_object=Config):
             "ROLE_DOCTOR": ROLE_DOCTOR,
             "ROLE_PATIENT": ROLE_PATIENT,
             "ROLE_PHARMACIST": ROLE_PHARMACIST,
+            "ROLE_LAB_TECHNICIAN": ROLE_LAB_TECHNICIAN,
+            "ROLE_EQUIPMENT_MANAGER": ROLE_EQUIPMENT_MANAGER,
         }
 
     @app.route("/")
