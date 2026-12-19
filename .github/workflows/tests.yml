@@ -38,9 +38,9 @@ jobs:
       - name: Controller coverage
         env:
           PYTHONPATH: .
-        run: python -m pytest -q --cov=src.controllers --cov-report=term-missing
+        run: python -m pytest -q --cov=src.controllers --cov-report=term-missing --cov-fail-under=80
 
       - name: Repository coverage
         env:
           PYTHONPATH: .
-        run: python -m pytest -q --cov=src.models.repositories --cov-report=term-missing
+        run: python -m pytest -q --cov=src.models.repositories --cov-report=term-missing --cov-fail-under=80
