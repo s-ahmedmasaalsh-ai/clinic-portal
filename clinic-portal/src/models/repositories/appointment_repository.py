@@ -171,6 +171,23 @@ class AppointmentRepository(BaseRepository):
         )
         return db.session.execute(stmt).scalars().all()
 
+    def list_scheduled_appointments(self):
+        stmt = (
+            db.select(Appointment)
+            .where(
+                Appointment.status.in_(
+                    (AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED)
+                ),
+                Appointment.scheduled_at.is_not(None),
+            )
+            .options(
+                joinedload(Appointment.patient),
+                joinedload(Appointment.doctor).joinedload(Doctor.user),
+            )
+            .order_by(Appointment.scheduled_at)
+        )
+        return db.session.execute(stmt).scalars().all()
+
     def find_overlapping_candidates(self, doctor_id, start, end, exclude_id=None):
         stmt = (
             db.select(Appointment)

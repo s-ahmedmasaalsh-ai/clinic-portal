@@ -37,6 +37,7 @@ clinic-portal/
 │   │   ├── __init__.py
 │   │   ├── auth_service.py            ✅ [شخص 2] التسجيل والدخول
 │   │   ├── access_guard.py            ✅ [شخص 2] صلاحيات الأدوار والتاريخ المرضي
+│   │   ├── user_service.py            ✅ [شخص 2] إدارة الحسابات وبروفايل الدكتور
 │   │   ├── scheduling_service.py      ✅ [شخص 3] الحجز والجدولة والتعارض
 │   │   ├── clinical_service.py        ✅ [شخص 4] التقارير والمتابعة والتاريخ
 │   │   ├── dispensing_service.py      ✅ [شخص 4] الروشتات والصرف والمخزون
@@ -46,20 +47,22 @@ clinic-portal/
 │   ├── controllers/                   # Flask Blueprints: HTTP فقط
 │   │   ├── __init__.py
 │   │   ├── auth_controller.py         ✅ [شخص 2] الدخول والتسجيل والخروج
+│   │   ├── profile_controller.py      ✅ [شخص 2] بروفايل الدكتور
 │   │   ├── appointment_controller.py  ✅ [شخص 3] الحجز والمواعيد والجدولة
 │   │   ├── clinical_controller.py     ✅ [شخص 4] الكشف والتقرير والتاريخ
 │   │   ├── pharmacy_controller.py     ✅ [شخص 4] الروشتات وطابور الصيدلية
-│   │   ├── admin_controller.py        ⏳ [شخص 2 لاحقاً] إدارة المستخدمين
+│   │   ├── admin_controller.py        ✅ [شخص 2] إدارة المستخدمين
 │   │   ├── lab_controller.py          ⏳ [شخص 4 لاحقاً] التحاليل
 │   │   └── equipment_controller.py    ⏳ [شخص 4 لاحقاً] الأجهزة
 │   │
 │   ├── forms/                         # WTForms + CSRF
 │   │   ├── __init__.py
 │   │   ├── auth_forms.py              ✅ [شخص 2] Login / Register
+│   │   ├── profile_forms.py           ✅ [شخص 2] بروفايل الدكتور
 │   │   ├── appointment_forms.py       ✅ [شخص 3] طلب الحجز والجدولة
 │   │   ├── clinical_forms.py          ✅ [شخص 4] التقرير والمتابعة
 │   │   ├── pharmacy_forms.py          ✅ [شخص 4] الروشتة والصرف
-│   │   ├── admin_forms.py             ⏳ [شخص 2 لاحقاً] إدارة المستخدمين
+│   │   ├── admin_forms.py             ✅ [شخص 2] إدارة المستخدمين
 │   │   ├── lab_forms.py               ⏳ [شخص 4 لاحقاً] التحاليل
 │   │   └── equipment_forms.py         ⏳ [شخص 4 لاحقاً] الأجهزة
 │   │
@@ -81,14 +84,15 @@ clinic-portal/
 │   │   │
 │   │   ├── admin/
 │   │   │   ├── calendar.html          ✅ طلبات الحجز والجدولة والمتابعة
-│   │   │   └── users.html             ⏳ إدارة الحسابات
+│   │   │   ├── user_form.html         ✅ إضافة وتعديل حساب
+│   │   │   └── users.html             ✅ إدارة الحسابات
 │   │   │
 │   │   ├── doctor/
 │   │   │   ├── appointments.html      ✅ مواعيد الدكتور
 │   │   │   ├── patient_history.html   ✅ التاريخ المرضي
 │   │   │   ├── report_form.html       ✅ تقرير الزيارة والمتابعة
 │   │   │   ├── prescription_form.html ✅ إنشاء الروشتة
-│   │   │   ├── profile.html           ⏳ تعديل بيانات الدكتور
+│   │   │   ├── profile.html           ✅ تعديل بيانات الدكتور
 │   │   │   ├── lab_request.html       ⏳ طلب تحليل
 │   │   │   └── equipment_request.html ⏳ طلب جهاز
 │   │   │
@@ -122,6 +126,7 @@ clinic-portal/
 │   │
 │   ├── test_services/
 │   │   ├── test_auth_service.py       ✅ [شخص 2]
+│   │   ├── test_user_service.py       ✅ [شخص 2] إدارة الحسابات
 │   │   ├── test_access_guard.py       ✅ [شخص 2]
 │   │   ├── test_scheduling_service.py ✅ [شخص 3]
 │   │   ├── test_clinical_service.py   ✅ [شخص 4]
@@ -131,6 +136,8 @@ clinic-portal/
 │   │
 │   └── test_controllers/
 │       ├── test_auth_routes.py        ✅ [شخص 2]
+│       ├── test_admin_routes.py       ✅ [شخص 2]
+│       ├── test_profile_routes.py     ✅ [شخص 2]
 │       ├── test_appointment_routes.py ✅ [شخص 3]
 │       ├── test_clinical_routes.py    ✅ [شخص 4]
 │       └── test_pharmacy_routes.py    ✅ [شخص 4]

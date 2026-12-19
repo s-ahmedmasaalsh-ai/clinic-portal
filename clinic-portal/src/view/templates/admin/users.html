@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}Accounts · Clinic Portal{% endblock %}
+
+{% block content %}
+    <section class="page-heading page-heading--split">
+        <div>
+            <h2>Accounts</h2>
+            <p>Create, edit, suspend or delete patient, doctor and staff accounts.</p>
+        </div>
+        <a class="btn btn--primary" href="{{ url_for('admin.create_user') }}">Add account</a>
+    </section>
+
+    <section class="card">
+        <form method="get" action="{{ url_for('admin.users') }}" class="toolbar">
+            <div class="form-field">
+                <label for="role">Filter by role</label>
+                <select id="role" name="role" data-autosubmit>
+                    <option value="">All roles</option>
+                    {% for value, label in role_choices %}
+                        <option value="{{ value }}"{% if role == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn">Show</button>
+        </form>
+
+        {% if not accounts %}
+            <p class="empty-state">No accounts match this filter.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Account</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for account in accounts %}
+                            <tr>
+                                <td>#{{ account.id }}</td>
+                                <td>
+                                    {{ account.name }}
+                                    {% if account.doctor_profile %}
+                                        <div class="muted">
+                                            {{ account.doctor_profile.specialty.name }} ·
+                                            room {{ account.doctor_profile.clinic_room or 'TBA' }} ·
+                                            {{ account.doctor_profile.consultation_minutes }} min
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>{{ account.email }}</td>
+                                <td>{{ account.role }}</td>
+                                <td>{{ status_badge(account.account_status|capitalize) }}</td>
+                                <td>
+                                    <div class="toolbar">
+                                        <a class="btn" href="{{ url_for('admin.edit_user', user_id=account.id) }}">Edit</a>
+                                        <form method="post" action="{{ url_for('admin.delete_user', user_id=account.id) }}"
+                                              class="inline-form"
+                                              onsubmit="return confirm('Delete this account? This cannot be undone.');">
+                                            {{ delete_form.hidden_tag() }}
+                                            <button type="submit" class="btn">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted">Accounts with clinic records cannot be deleted; suspend them instead.</p>
+        {% endif %}
+    </section>
+{% endblock %}

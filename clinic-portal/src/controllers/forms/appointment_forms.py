@@ -44,3 +44,18 @@ class ScheduleAppointmentForm(FlaskForm):
 
 class NotificationReadForm(FlaskForm):
     submit = SubmitField("Mark as read")
+
+
+class CancelAppointmentForm(FlaskForm):
+    submit = SubmitField("Cancel appointment")
+
+
+class RescheduleAppointmentForm(FlaskForm):
+    scheduled_at = DateTimeLocalField(
+        "New date & time",
+        format="%Y-%m-%dT%H:%M",
+        validators=[DataRequired()],
+        render_kw={"step": 60},
+    )
+
+    submit = SubmitField("Move appointment")

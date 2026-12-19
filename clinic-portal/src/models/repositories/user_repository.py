@@ -1,3 +1,5 @@
+from sqlalchemy.orm import joinedload
+
 from src.extensions import db
 from src.models.entities.user import AuditLog, Doctor, User
 from src.models.repositories.base import BaseRepository
